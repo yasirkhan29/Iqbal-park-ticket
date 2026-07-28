@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/widgets/glass_feedback.dart';
+import '../core/widgets/lan_sync_badge.dart';
 import '../core/widgets/shared_widgets.dart';
 import '../features/booking/booking_screen.dart';
 import '../features/branches/branches_screen.dart';
@@ -133,6 +134,11 @@ class _AppShellState extends State<AppShell> {
                         onPressed: _toggleMenu,
                         phone: phone,
                       ),
+                    ),
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: LanSyncBadge(),
                     ),
                   ],
                 ),

@@ -1,19 +1,34 @@
 import 'package:flutter/material.dart';
 
 import '../core/services/food_order_api_service.dart';
+import '../core/services/hive_local_store.dart';
+import '../core/services/lan_connectivity_service.dart';
+import '../core/services/sync_service.dart';
 import '../models/category.dart';
 import '../models/food_menu_item.dart';
+import '../models/sync_envelope.dart';
 
 class FoodOrderProvider extends ChangeNotifier {
-  FoodOrderProvider({FoodOrderApiService? service})
-      : _service = service ?? FoodOrderApiService();
+  FoodOrderProvider({
+    FoodOrderApiService? service,
+    required HiveLocalStore store,
+    required LanConnectivityService connectivity,
+    required SyncService syncService,
+  })  : _service = service ?? FoodOrderApiService(),
+        _store = store,
+        _connectivity = connectivity,
+        _syncService = syncService;
 
   final FoodOrderApiService _service;
+  final HiveLocalStore _store;
+  final LanConnectivityService _connectivity;
+  final SyncService _syncService;
 
   final List<FoodMenuItem> _items = <FoodMenuItem>[];
   bool _isLoading = false;
   bool _isSaving = false;
   bool _hasLoaded = false;
+  bool _servedFromCache = false;
   String? _error;
 
   static const List<Color> _palette = <Color>[
@@ -29,6 +44,7 @@ class FoodOrderProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isSaving => _isSaving;
   bool get hasLoaded => _hasLoaded;
+  bool get servedFromCache => _servedFromCache;
   String? get error => _error;
 
   List<ItemCategory> get categories {
@@ -44,6 +60,7 @@ class FoodOrderProvider extends ChangeNotifier {
     return result.values.toList();
   }
 
+  /// LAN up → server → Hive cache. LAN down → Hive cache only.
   Future<void> load({bool force = false}) async {
     if (_isLoading) return;
     if (_hasLoaded && !force) return;
@@ -52,11 +69,34 @@ class FoodOrderProvider extends ChangeNotifier {
     _error = null;
     notifyListeners();
 
+    final List<FoodMenuItem> cached = _store.loadFoodMenu();
+    if (cached.isNotEmpty) {
+      _items
+        ..clear()
+        ..addAll(cached);
+      _servedFromCache = true;
+      _hasLoaded = true;
+      notifyListeners();
+    }
+
     try {
+      final bool online =
+          _connectivity.lanAvailable || await _connectivity.checkNow();
+      if (!online) {
+        if (_items.isEmpty) {
+          _error =
+              'Offline — no cached food menu yet. Connect LAN once to sync.';
+        }
+        _hasLoaded = true;
+        return;
+      }
+
       final List<FoodMenuItem> fetched = await _service.fetchFoodItems();
       _items
         ..clear()
         ..addAll(fetched);
+      await _store.saveFoodMenu(fetched);
+      _servedFromCache = false;
       if (fetched.isEmpty) {
         _error = 'Food API responded successfully but returned 0 items.';
       }
@@ -64,7 +104,12 @@ class FoodOrderProvider extends ChangeNotifier {
     } catch (error, stackTrace) {
       debugPrint('FoodOrderProvider.load failed: $error');
       debugPrintStack(stackTrace: stackTrace);
-      _error = error.toString();
+      if (_items.isEmpty) {
+        _error = error.toString();
+      } else {
+        _error = 'Using cached menu (server unreachable).';
+        _servedFromCache = true;
+      }
       _hasLoaded = true;
     } finally {
       _isLoading = false;
@@ -72,19 +117,66 @@ class FoodOrderProvider extends ChangeNotifier {
     }
   }
 
-  Future<List<RemoteSavedOrder>> saveOrder(Map<String, dynamic> payload) async {
+  /// Offline-first: server when LAN up, otherwise Hive outbox.
+  Future<FoodOrderSaveResult> saveOrder(Map<String, dynamic> payload) async {
     _isSaving = true;
     notifyListeners();
     try {
-      return await _service.saveOrder(payload);
-    } catch (error, stackTrace) {
-      debugPrint('FoodOrderProvider.saveOrder failed: $error');
-      debugPrint('Save order payload: $payload');
-      debugPrintStack(stackTrace: stackTrace);
-      rethrow;
+      final bool online =
+          _connectivity.lanAvailable || await _connectivity.checkNow();
+
+      if (online) {
+        try {
+          final List<RemoteSavedOrder> saved =
+              await _service.saveOrder(payload);
+          return FoodOrderSaveResult(
+            remoteOrders: saved,
+            synced: true,
+            queuedOffline: false,
+          );
+        } catch (error) {
+          debugPrint(
+            'FoodOrderProvider.saveOrder online failed, queueing: $error',
+          );
+        }
+      }
+
+      String entityId = DateTime.now().microsecondsSinceEpoch.toString();
+      final Object? orders = payload['orders'];
+      if (orders is List && orders.isNotEmpty && orders.first is Map) {
+        entityId = ((orders.first as Map)['marge_order_id'] ?? entityId)
+            .toString();
+      }
+
+      await _syncService.enqueue(
+        entityType: SyncEntityType.foodOrder,
+        entityId: entityId,
+        payload: payload,
+      );
+
+      return FoodOrderSaveResult(
+        remoteOrders: const <RemoteSavedOrder>[],
+        synced: false,
+        queuedOffline: true,
+        localOrderId: entityId,
+      );
     } finally {
       _isSaving = false;
       notifyListeners();
     }
   }
+}
+
+class FoodOrderSaveResult {
+  const FoodOrderSaveResult({
+    required this.remoteOrders,
+    required this.synced,
+    required this.queuedOffline,
+    this.localOrderId,
+  });
+
+  final List<RemoteSavedOrder> remoteOrders;
+  final bool synced;
+  final bool queuedOffline;
+  final String? localOrderId;
 }

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../core/constants/seed_data.dart';
 import '../core/services/booking_service.dart';
+import '../core/services/hive_local_store.dart';
 import '../core/services/order_persistence_service.dart';
 import '../core/services/order_service.dart';
+import '../core/services/sync_service.dart';
 import '../core/services/verification_service.dart';
 import '../models/app_enums.dart';
 import '../models/booking_draft.dart';
@@ -19,8 +21,10 @@ import '../models/park_ticket_package.dart';
 import '../models/report_entry.dart';
 import '../models/ride_info.dart';
 import '../models/staff_user.dart';
+import '../models/sync_envelope.dart';
 import '../models/ticket_settings.dart';
 import '../models/verification_result.dart';
+import '../core/local/entity_serializers.dart';
 
 class AppController extends ChangeNotifier {
   AppController({
@@ -28,17 +32,23 @@ class AppController extends ChangeNotifier {
     OrderPersistenceService? orderPersistenceService,
     BookingService? bookingService,
     VerificationService? verificationService,
+    required HiveLocalStore store,
+    SyncService? syncService,
   })  : _orderService = orderService ?? OrderService(),
-        _orderPersistenceService =
+        _legacyOrderPersistence =
             orderPersistenceService ?? OrderPersistenceService(),
         _bookingService = bookingService ?? BookingService(),
         _verificationService = verificationService ?? VerificationService(),
-        _rides = SeedData.rides();
+        _store = store,
+        _syncService = syncService,
+        _rides = <RideInfo>[];
 
   final OrderService _orderService;
-  final OrderPersistenceService _orderPersistenceService;
+  final OrderPersistenceService _legacyOrderPersistence;
   final BookingService _bookingService;
   final VerificationService _verificationService;
+  final HiveLocalStore _store;
+  final SyncService? _syncService;
 
   // Server-provided reference data (read only in the UI).
   final List<Item> _items = SeedData.items;
@@ -48,12 +58,10 @@ class AppController extends ChangeNotifier {
   final TicketSettings _ticketSettings = SeedData.ticketSettings;
   final List<Denomination> _denominations = SeedData.denominations;
 
-  // Legacy mutable data (rides / bookings / reports).
+  // Mutable operational data — backed by Hive.
   final List<RideInfo> _rides;
   final List<BookingRecord> _bookings = <BookingRecord>[];
   final List<ReportEntry> _reports = <ReportEntry>[];
-
-  // New order flow data.
   final List<OrderRecord> _orders = <OrderRecord>[];
   final List<ClosingSession> _closings = <ClosingSession>[];
 
@@ -66,6 +74,7 @@ class AppController extends ChangeNotifier {
   int _reportSeed = 1;
 
   bool _isLoggedIn = false;
+  bool _hiveReady = false;
   StaffUser? _currentUser;
   String _currentBranchId = SeedData.branches.first.id;
   DateTime? _sessionOpenedAt;
@@ -75,6 +84,7 @@ class AppController extends ChangeNotifier {
 
   // --- Getters ------------------------------------------------------------
   bool get isLoggedIn => _isLoggedIn;
+  bool get hiveReady => _hiveReady;
   StaffUser? get currentUser => _currentUser;
   String get operatorName => _currentUser?.displayName ?? 'Operator';
   String get currentBranchId => _currentBranchId;
@@ -102,24 +112,85 @@ class AppController extends ChangeNotifier {
       List<BookingRecord>.unmodifiable(_bookings);
   List<ReportEntry> get reports => List<ReportEntry>.unmodifiable(_reports);
 
-  Future<void> loadPersistedOrders() async {
+  /// Hydrate all mutable state from Hive (and migrate old SharedPreferences once).
+  Future<void> loadFromHive() async {
     try {
-      final List<OrderRecord> persisted =
-          await _orderPersistenceService.loadOrders();
+      List<OrderRecord> orders = _store.loadOrders();
+      if (orders.isEmpty) {
+        // One-time migration from SharedPreferences.
+        final List<OrderRecord> legacy =
+            await _legacyOrderPersistence.loadOrders();
+        if (legacy.isNotEmpty) {
+          await _store.saveOrders(legacy);
+          orders = legacy;
+        }
+      }
+
       _orders
         ..clear()
-        ..addAll(persisted);
-      _ticketSeed = 5001 +
-          _orders.fold<int>(
-            0,
-            (int sum, OrderRecord order) => sum + order.tickets.length,
-          );
+        ..addAll(orders);
+
+      _bookings
+        ..clear()
+        ..addAll(_store.loadBookings());
+
+      _closings
+        ..clear()
+        ..addAll(_store.loadClosings());
+
+      _reports
+        ..clear()
+        ..addAll(_store.loadReports());
+
+      final List<RideInfo> storedRides = _store.loadRides();
+      if (storedRides.isEmpty && !_store.ridesSeeded) {
+        final List<RideInfo> seed = SeedData.rides();
+        await _store.saveRides(seed);
+        await _store.markRidesSeeded();
+        _rides
+          ..clear()
+          ..addAll(seed);
+      } else {
+        _rides
+          ..clear()
+          ..addAll(storedRides.isEmpty ? SeedData.rides() : storedRides);
+      }
+
+      _orderSeed = _store.readSeed('order_seed', 1001 + _orders.length);
+      _ticketSeed = _store.readSeed(
+        'ticket_seed',
+        5001 +
+            _orders.fold<int>(
+              0,
+              (int sum, OrderRecord order) => sum + order.tickets.length,
+            ) +
+            _bookings.fold<int>(
+              0,
+              (int sum, BookingRecord booking) => sum + booking.tickets.length,
+            ),
+      );
+      _closingSeed = _store.readSeed('closing_seed', 1 + _closings.length);
+      _bookingSeed = _store.readSeed('booking_seed', 1 + _bookings.length);
+      _transactionSeed =
+          _store.readSeed('transaction_seed', 1 + _bookings.length);
+      _rideSeed = _store.readSeed('ride_seed', 5 + _rides.length);
+      _reportSeed = _store.readSeed('report_seed', 1 + _reports.length);
+
+      _hiveReady = true;
       notifyListeners();
     } catch (error, stackTrace) {
-      debugPrint('AppController.loadPersistedOrders failed: $error');
+      debugPrint('AppController.loadFromHive failed: $error');
       debugPrintStack(stackTrace: stackTrace);
+      if (_rides.isEmpty) {
+        _rides.addAll(SeedData.rides());
+      }
+      _hiveReady = true;
+      notifyListeners();
     }
   }
+
+  @Deprecated('Use loadFromHive')
+  Future<void> loadPersistedOrders() => loadFromHive();
 
   List<ParkTicketPackage> get parkTicketPackages => const <ParkTicketPackage>[
         ParkTicketPackage(
@@ -226,14 +297,16 @@ class AppController extends ChangeNotifier {
     _orders.insert(0, order);
     _orderSeed++;
     _ticketSeed += order.tickets.length;
-    _persistOrders();
+    _persistOrder(order);
+    _enqueueSync(
+      SyncEntityType.order,
+      order.orderId,
+      EntitySerializers.orderToJson(order),
+    );
     notifyListeners();
     return order;
   }
 
-  /// Updates an existing order's payment method and/or line quantities.
-  /// Lines whose quantity drops to zero are removed and the total is
-  /// recomputed. Returns the updated record, or null if not found.
   OrderRecord? updateOrder({
     required String orderId,
     PaymentMethod? paymentMethod,
@@ -266,28 +339,37 @@ class AppController extends ChangeNotifier {
       total: total,
     );
     _orders[index] = updated;
-    _persistOrders();
+    _persistOrder(updated);
+    _enqueueSync(
+      SyncEntityType.order,
+      updated.orderId,
+      EntitySerializers.orderToJson(updated),
+    );
     notifyListeners();
     return updated;
   }
 
   void deleteOrder(String orderId) {
     _orders.removeWhere((OrderRecord o) => o.orderId == orderId);
-    _persistOrders();
+    _store.deleteOrder(orderId).catchError((Object error) {
+      debugPrint('AppController.deleteOrder failed: $error');
+    });
     notifyListeners();
   }
 
   void addPlacedOrder(OrderRecord order) {
     _orders.insert(0, order);
     _ticketSeed += order.tickets.length;
-    _persistOrders();
+    _persistOrder(order);
     notifyListeners();
   }
 
-  void _persistOrders() {
-    _orderPersistenceService.saveOrders(_orders).catchError((Object error) {
-      debugPrint('AppController._persistOrders failed: $error');
+  void _persistOrder(OrderRecord order) {
+    _store.saveOrder(order).catchError((Object error) {
+      debugPrint('AppController._persistOrder failed: $error');
     });
+    _store.writeSeed('order_seed', _orderSeed);
+    _store.writeSeed('ticket_seed', _ticketSeed);
   }
 
   // --- Closing session ----------------------------------------------------
@@ -308,12 +390,22 @@ class AppController extends ChangeNotifier {
     );
     _closings.insert(0, session);
     _closingSeed++;
+    _store.saveClosing(session).catchError((Object error) {
+      debugPrint('AppController.recordClosing persist failed: $error');
+    });
+    _store.writeSeed('closing_seed', _closingSeed);
+    _enqueueSync(
+      SyncEntityType.closing,
+      session.id,
+      EntitySerializers.closingToJson(session),
+    );
     notifyListeners();
     return session;
   }
 
   void deleteClosing(String closingId) {
     _closings.removeWhere((ClosingSession s) => s.id == closingId);
+    _store.deleteClosing(closingId);
     notifyListeners();
   }
 
@@ -322,6 +414,12 @@ class AppController extends ChangeNotifier {
     final int index = _rides.indexWhere((RideInfo ride) => ride.id == rideId);
     if (index < 0) return;
     _rides[index] = _rides[index].copyWith(status: status);
+    _store.saveRide(_rides[index]);
+    _enqueueSync(
+      SyncEntityType.ride,
+      _rides[index].id,
+      EntitySerializers.rideToJson(_rides[index]),
+    );
     notifyListeners();
   }
 
@@ -340,18 +438,23 @@ class AppController extends ChangeNotifier {
       Color(0xFFAF7CFF),
       Color(0xFFFB8C93),
     ];
-    _rides.insert(
-      0,
-      RideInfo(
-        id: 'ride-${_rideSeed++}',
-        name: name.trim(),
-        category: category.trim(),
-        price: price,
-        capacity: capacity,
-        durationMinutes: durationMinutes,
-        status: status,
-        accent: accents[_rides.length % accents.length],
-      ),
+    final RideInfo ride = RideInfo(
+      id: 'ride-${_rideSeed++}',
+      name: name.trim(),
+      category: category.trim(),
+      price: price,
+      capacity: capacity,
+      durationMinutes: durationMinutes,
+      status: status,
+      accent: accents[_rides.length % accents.length],
+    );
+    _rides.insert(0, ride);
+    _store.saveRide(ride);
+    _store.writeSeed('ride_seed', _rideSeed);
+    _enqueueSync(
+      SyncEntityType.ride,
+      ride.id,
+      EntitySerializers.rideToJson(ride),
     );
     notifyListeners();
   }
@@ -372,6 +475,7 @@ class AppController extends ChangeNotifier {
     _bookingSeed++;
     _transactionSeed++;
     _ticketSeed += booking.tickets.length;
+    _persistBooking(booking);
     notifyListeners();
     return booking;
   }
@@ -420,8 +524,23 @@ class AppController extends ChangeNotifier {
     _bookingSeed++;
     _transactionSeed++;
     _ticketSeed += booking.tickets.length;
+    _persistBooking(booking);
     notifyListeners();
     return booking;
+  }
+
+  void _persistBooking(BookingRecord booking) {
+    _store.saveBooking(booking).catchError((Object error) {
+      debugPrint('AppController._persistBooking failed: $error');
+    });
+    _store.writeSeed('booking_seed', _bookingSeed);
+    _store.writeSeed('transaction_seed', _transactionSeed);
+    _store.writeSeed('ticket_seed', _ticketSeed);
+    _enqueueSync(
+      SyncEntityType.booking,
+      booking.bookingId,
+      EntitySerializers.bookingToJson(booking),
+    );
   }
 
   VerificationResult verifyTicket(String ticketId) {
@@ -431,6 +550,12 @@ class AppController extends ChangeNotifier {
     );
     if (outcome.bookingIndex != null && outcome.updatedBooking != null) {
       _bookings[outcome.bookingIndex!] = outcome.updatedBooking!;
+      _store.saveBooking(outcome.updatedBooking!);
+      _enqueueSync(
+        SyncEntityType.ticketVerify,
+        ticketId,
+        EntitySerializers.bookingToJson(outcome.updatedBooking!),
+      );
       notifyListeners();
     }
     return outcome.result;
@@ -456,18 +581,23 @@ class AppController extends ChangeNotifier {
           (int sum, BookingRecord booking) => sum + booking.tickets.length,
         );
 
-    _reports.insert(
-      0,
-      ReportEntry(
-        id: 'RP-${_reportSeed++}',
-        title: title.trim(),
-        type: type,
-        periodLabel: periodLabel.trim(),
-        totalAmount: amount,
-        totalTickets: tickets,
-        createdAt: DateTime.now(),
-        notes: notes.trim(),
-      ),
+    final ReportEntry report = ReportEntry(
+      id: 'RP-${_reportSeed++}',
+      title: title.trim(),
+      type: type,
+      periodLabel: periodLabel.trim(),
+      totalAmount: amount,
+      totalTickets: tickets,
+      createdAt: DateTime.now(),
+      notes: notes.trim(),
+    );
+    _reports.insert(0, report);
+    _store.saveReport(report);
+    _store.writeSeed('report_seed', _reportSeed);
+    _enqueueSync(
+      SyncEntityType.report,
+      report.id,
+      EntitySerializers.reportToJson(report),
     );
     notifyListeners();
   }
@@ -483,7 +613,7 @@ class AppController extends ChangeNotifier {
         _reports.indexWhere((ReportEntry r) => r.id == reportId);
     if (index < 0) return;
     final ReportEntry old = _reports[index];
-    _reports[index] = ReportEntry(
+    final ReportEntry updated = ReportEntry(
       id: old.id,
       title: (title ?? old.title).trim(),
       type: type ?? old.type,
@@ -493,11 +623,41 @@ class AppController extends ChangeNotifier {
       createdAt: old.createdAt,
       notes: (notes ?? old.notes).trim(),
     );
+    _reports[index] = updated;
+    _store.saveReport(updated);
     notifyListeners();
   }
 
   void deleteReport(String reportId) {
     _reports.removeWhere((ReportEntry r) => r.id == reportId);
+    _store.deleteReport(reportId);
     notifyListeners();
+  }
+
+  void _enqueueSync(
+    SyncEntityType type,
+    String entityId,
+    Map<String, dynamic> payload,
+  ) {
+    final SyncService? sync = _syncService;
+    if (sync == null) return;
+    sync
+        .enqueue(
+          entityType: type,
+          entityId: entityId,
+          payload: payload,
+        )
+        .catchError((Object error) {
+      debugPrint('AppController._enqueueSync failed: $error');
+      return SyncEnvelope(
+        id: 'err',
+        entityType: type,
+        entityId: entityId,
+        payload: payload,
+        createdAt: DateTime.now(),
+        status: SyncStatus.syncFailed,
+        error: error.toString(),
+      );
+    });
   }
 }

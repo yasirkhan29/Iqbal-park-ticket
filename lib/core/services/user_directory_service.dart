@@ -4,12 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../models/remote_user.dart';
+import '../config/api_config.dart';
 
 class UserDirectoryService {
   UserDirectoryService({http.Client? client}) : _client = client ?? http.Client();
-
-  static final Uri _endpoint =
-      Uri.parse('https://poshotel.softpitch.net/mobile/userlist');
 
   final http.Client _client;
 
@@ -17,10 +15,9 @@ class UserDirectoryService {
     late final http.Response response;
     try {
       response = await _client.get(
-        _endpoint,
+        ApiConfig.userListUri(),
         headers: const <String, String>{
-          'X-API-KEY': 'APIKEY112233',
-          'Cookie': 'ci_session=2o63aooip7kgvose61549pk2kq9m89mj',
+          'X-API-KEY': ApiConfig.apiKeyHeader,
           'Accept': 'application/json',
         },
       );

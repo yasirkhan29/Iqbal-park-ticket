@@ -157,18 +157,29 @@ class _OrderScreenState extends State<OrderScreen> {
     };
 
     try {
-      final List<RemoteSavedOrder> saved = await provider.saveOrder(payload);
+      // Offline-first: Hive local order always; server when LAN available.
+      final FoodOrderSaveResult result = await provider.saveOrder(payload);
       if (!mounted) return;
 
-      final RemoteSavedOrder? first = saved.isEmpty ? null : saved.first;
+      final RemoteSavedOrder? first =
+          result.remoteOrders.isEmpty ? null : result.remoteOrders.first;
       final OrderRecord localOrder = _buildLocalOrder(
         savedOrder: first,
         createdAt: now,
+        offlineId: result.localOrderId,
       );
       widget.controller.addPlacedOrder(localOrder);
-      final String summary = first == null
-          ? 'Order saved successfully.'
-          : 'Order ${first.saleInvoice} saved. Token ${first.tokenNo}.';
+
+      final String summary;
+      if (result.queuedOffline) {
+        summary =
+            'Order saved offline (Hive). Will sync when LAN is back.';
+      } else if (first == null) {
+        summary = 'Order saved successfully.';
+      } else {
+        summary =
+            'Order ${first.saleInvoice} saved. Token ${first.tokenNo}.';
+      }
 
       setState(() {
         _selected.clear();
@@ -214,8 +225,13 @@ class _OrderScreenState extends State<OrderScreen> {
   OrderRecord _buildLocalOrder({
     required RemoteSavedOrder? savedOrder,
     required DateTime createdAt,
+    String? offlineId,
   }) {
-    final String orderId = _buildOrderId(savedOrder, createdAt);
+    final String orderId = savedOrder != null
+        ? _buildOrderId(savedOrder, createdAt)
+        : (offlineId != null && offlineId.isNotEmpty
+            ? 'OFF-$offlineId'
+            : _buildOrderId(null, createdAt));
     final List<_SelectedFoodLine> lines = _selected.values.toList();
     int ticketIndex = 1;
 

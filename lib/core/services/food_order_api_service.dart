@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../models/food_menu_item.dart';
+import '../config/api_config.dart';
 
 class RemoteSavedOrder {
   const RemoteSavedOrder({
@@ -30,20 +31,13 @@ class RemoteSavedOrder {
 class FoodOrderApiService {
   FoodOrderApiService({http.Client? client}) : _client = client ?? http.Client();
 
-  static final Uri _foodListEndpoint = Uri.parse(
-    'https://poshotel.softpitch.net/mobile/foodlist?APIKEY=112233',
-  );
-  static final Uri _saveOrderEndpoint =
-      Uri.parse('https://poshotel.softpitch.net/mobile/save_order');
-
   final http.Client _client;
 
   Future<List<FoodMenuItem>> fetchFoodItems() async {
     final http.Response response = await _client.get(
-      _foodListEndpoint,
+      ApiConfig.foodListUri(),
       headers: const <String, String>{
-        'X-API-KEY': 'APIKEY112233',
-        'Cookie': 'ci_session=g7ipepbft07raje7ugjj9d04akd9a2qt',
+        'X-API-KEY': ApiConfig.apiKeyHeader,
         'Accept': 'application/json',
       },
     );
@@ -74,11 +68,10 @@ class FoodOrderApiService {
 
   Future<List<RemoteSavedOrder>> saveOrder(Map<String, dynamic> payload) async {
     final http.Response response = await _client.post(
-      _saveOrderEndpoint,
+      ApiConfig.saveOrderUri(),
       headers: const <String, String>{
         'Content-Type': 'application/json',
-        'X-API-KEY': 'APIKEY112233',
-        'Cookie': 'ci_session=2o63aooip7kgvose61549pk2kq9m89mj',
+        'X-API-KEY': ApiConfig.apiKeyHeader,
         'Accept': 'application/json',
       },
       body: jsonEncode(payload),
