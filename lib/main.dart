@@ -41,6 +41,9 @@ class _MyAppState extends State<MyApp> {
   late final StoreSettingsProvider _storeSettingsProvider;
   late final UserDirectoryProvider _userDirectoryProvider;
 
+  bool _loggedIn = false;
+  ThemeMode _themeMode = ThemeMode.light;
+
   @override
   void initState() {
     super.initState();
@@ -70,7 +73,30 @@ class _MyAppState extends State<MyApp> {
       connectivity: _connectivity,
     );
 
+    _loggedIn = _controller.isLoggedIn;
+    _themeMode = _controller.themeMode;
+    // Only rebuild MaterialApp for login / theme — not for branch/order updates.
+    _controller.addListener(_onSessionChanged);
+
     _bootstrap();
+  }
+
+  void _onSessionChanged() {
+    final bool loggedIn = _controller.isLoggedIn;
+    final ThemeMode themeMode = _controller.themeMode;
+    if (loggedIn == _loggedIn && themeMode == _themeMode) {
+      return;
+    }
+    if (!mounted) return;
+    // Defer setState so we never swap home mid-build of a listener cascade.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (loggedIn == _loggedIn && themeMode == _themeMode) return;
+      setState(() {
+        _loggedIn = loggedIn;
+        _themeMode = themeMode;
+      });
+    });
   }
 
   Future<void> _bootstrap() async {
@@ -87,6 +113,7 @@ class _MyAppState extends State<MyApp> {
 
   @override
   void dispose() {
+    _controller.removeListener(_onSessionChanged);
     _foodOrderProvider.dispose();
     _userDirectoryProvider.dispose();
     _storeSettingsProvider.dispose();
@@ -101,6 +128,7 @@ class _MyAppState extends State<MyApp> {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: <SingleChildWidget>[
+        ChangeNotifierProvider<AppController>.value(value: _controller),
         ChangeNotifierProvider<LanNetworkProvider>.value(
           value: _lanNetwork,
         ),
@@ -120,24 +148,27 @@ class _MyAppState extends State<MyApp> {
           value: _userDirectoryProvider,
         ),
       ],
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (BuildContext context, Widget? child) {
-          return MaterialApp(
-            debugShowCheckedModeBanner: false,
-            title: 'Iqbal Park',
-            theme: AppTheme.light(),
-            darkTheme: AppTheme.dark(),
-            themeMode: _controller.themeMode,
-            home: _controller.isLoggedIn
-                ? AppShell(controller: _controller)
-                : LoginScreen(
-                    onLogin: _handleLogin,
-                    isDarkMode: _controller.isDarkMode,
-                    onToggleTheme: _controller.toggleThemeMode,
-                  ),
-          );
-        },
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: 'Iqbal Park',
+        theme: AppTheme.light(),
+        darkTheme: AppTheme.dark(),
+        themeMode: _themeMode,
+        home: _loggedIn
+            ? AppShell(
+                key: const ValueKey<String>('app-shell'),
+                controller: _controller,
+                onLoggedOut: () {
+                  if (!mounted) return;
+                  setState(() => _loggedIn = false);
+                },
+              )
+            : LoginScreen(
+                key: const ValueKey<String>('login'),
+                onLogin: _handleLogin,
+                isDarkMode: _controller.isDarkMode,
+                onToggleTheme: _controller.toggleThemeMode,
+              ),
       ),
     );
   }

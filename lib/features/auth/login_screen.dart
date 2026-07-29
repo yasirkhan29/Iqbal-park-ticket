@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -94,6 +92,7 @@ class _LoginScreenState extends State<LoginScreen> {
         context.watch<StoreSettingsProvider>().settingsOrFallback;
 
     return ParkBackground(
+      showImage: true,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(
@@ -102,14 +101,18 @@ class _LoginScreenState extends State<LoginScreen> {
               Positioned(
                 top: 8,
                 right: 8,
-                child: IconButton(
-                  onPressed: widget.onToggleTheme,
-                  tooltip: widget.isDarkMode ? 'Light mode' : 'Dark mode',
-                  icon: Icon(
-                    widget.isDarkMode
-                        ? Icons.light_mode_outlined
-                        : Icons.dark_mode_outlined,
-                    color: Colors.white,
+                child: Material(
+                  color: alpha(Colors.white, 0.88),
+                  borderRadius: BorderRadius.circular(10),
+                  child: IconButton(
+                    onPressed: widget.onToggleTheme,
+                    tooltip: widget.isDarkMode ? 'Light mode' : 'Dark mode',
+                    icon: Icon(
+                      widget.isDarkMode
+                          ? Icons.dark_mode_outlined
+                          : Icons.dark_mode_outlined,
+                      color: AppUi.ink(context),
+                    ),
                   ),
                 ),
               ),
@@ -147,7 +150,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                       margin: const EdgeInsets.symmetric(
                                         vertical: 22,
                                       ),
-                                      color: alpha(Colors.white, 0.18),
+                                      color: AppUi.border(context),
                                     ),
                                     Expanded(
                                       child: Align(
@@ -161,7 +164,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                           ),
                                           child: ConstrainedBox(
                                             constraints: const BoxConstraints(
-                                                maxWidth: 420),
+                                              maxWidth: 420,
+                                            ),
                                             child: _LoginForm(
                                               user: _user,
                                               pass: _pass,
@@ -209,7 +213,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                       ),
                                       child: Divider(
                                         height: 1,
-                                        color: alpha(Colors.white, 0.18),
+                                        color: AppUi.border(context),
                                       ),
                                     ),
                                     Padding(
@@ -264,161 +268,60 @@ class _BrandPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double headlineSize = compact
-        ? 38
-        : embedded
-            ? 54
-            : 64;
-    final bool stackBrand = compact || embedded;
-
-    final Widget brandBlock = stackBrand
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              _BrandLogo(
-                settings: settings,
-                size: compact ? 56 : 78,
-              ),
-              SizedBox(height: compact ? 10 : 14),
-              Text(
-                settings.storeName.isEmpty ? 'PARKPASS' : settings.storeName,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: compact ? 26 : 38,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.2,
-                ),
-              ),
-              if (settings.address.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 8),
-                Text(
-                  settings.address,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: alpha(Colors.white, 0.78),
-                    fontSize: compact ? 13 : 16,
-                    height: 1.3,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ],
-          )
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              _BrandLogo(
-                settings: settings,
-                size: compact ? 56 : 78,
-              ),
-              SizedBox(width: compact ? 14 : 18),
-              Flexible(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      settings.storeName.isEmpty
-                          ? 'PARKPASS'
-                          : settings.storeName,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: compact ? 28 : 38,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
-                    if (settings.address.isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 8),
-                      Text(
-                        settings.address,
-                        style: TextStyle(
-                          color: alpha(Colors.white, 0.78),
-                          fontSize: compact ? 14 : 16,
-                          height: 1.3,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          );
-
-    final Widget headline = Text(
-      'STAFF LOGIN',
-      textAlign: TextAlign.center,
-      style: TextStyle(
-        color: Colors.white,
-        fontSize: headlineSize,
-        height: 0.98,
-        fontWeight: FontWeight.w900,
-        letterSpacing: 1.5,
-      ),
-    );
-
-    final Widget body = Column(
+    final Widget brandBlock = Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
-        brandBlock,
-        SizedBox(height: compact ? 16 : 20),
-        headline,
+        _BrandLogo(
+          settings: settings,
+          size: compact ? 56 : 78,
+        ),
+        SizedBox(height: compact ? 10 : 14),
+        Text(
+          settings.storeName.isEmpty ? 'PARKPASS' : settings.storeName,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: AppUi.ink(context),
+            fontSize: compact ? 26 : 38,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.0,
+          ),
+        ),
+        // if (settings.address.isNotEmpty && !compact) ...<Widget>[
+        //   const SizedBox(height: 8),
+        //   Text(
+        //     settings.address,
+        //     textAlign: TextAlign.center,
+        //     style: TextStyle(
+        //       color: AppUi.muted(context),
+        //       fontSize: 14,
+        //       height: 1.3,
+        //       fontWeight: FontWeight.w500,
+        //     ),
+        //   ),
+        // ],
       ],
     );
 
     if (embedded) {
-      return Center(child: body);
+      return Center(child: brandBlock);
     }
 
     return Align(
       alignment: compact ? Alignment.topCenter : Alignment.center,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        mainAxisAlignment:
-            compact ? MainAxisAlignment.start : MainAxisAlignment.center,
-        children: <Widget>[
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                child: Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: compact ? 18 : 22,
-                    vertical: compact ? 16 : 18,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: alpha(Colors.white, 0.26)),
-                    gradient: LinearGradient(
-                      colors: <Color>[
-                        alpha(Colors.white, 0.24),
-                        alpha(const Color(0xFFE9F7F8), 0.18),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    boxShadow: <BoxShadow>[
-                      BoxShadow(
-                        color: alpha(const Color(0xFF194A44), 0.16),
-                        blurRadius: 28,
-                        offset: const Offset(0, 16),
-                      ),
-                    ],
-                  ),
-                  child: brandBlock,
-                ),
-              ),
-            ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 18 : 22,
+            vertical: compact ? 16 : 18,
           ),
-          SizedBox(height: compact ? 16 : 20),
-          headline,
-        ],
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            color: AppUi.surface(context),
+            border: Border.all(color: AppUi.border(context)),
+          ),
+          child: brandBlock,
+        ),
       ),
     );
   }
@@ -438,36 +341,36 @@ class _BrandLogo extends StatelessWidget {
     final double width = size * 1.45;
     if (settings.hasLogo) {
       return ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(12),
         child: SizedBox(
           width: width,
           height: size,
           child: ColoredBox(
-            color: alpha(Colors.black, 0.10),
+            color: AppUi.fill(context),
             child: Image.network(
               settings.logoUrl,
               fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => _fallbackLogo(width: width),
+              errorBuilder: (_, __, ___) => _fallbackLogo(context, width: width),
             ),
           ),
         ),
       );
     }
-    return _fallbackLogo(width: width);
+    return _fallbackLogo(context, width: width);
   }
 
-  Widget _fallbackLogo({required double width}) {
+  Widget _fallbackLogo(BuildContext context, {required double width}) {
     return Container(
       width: width,
       height: size,
       decoration: BoxDecoration(
-        color: alpha(const Color(0xFF2ED47A), 0.2),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: alpha(const Color(0xFF2ED47A), 0.45)),
+        color: alpha(AppUi.accent, 0.10),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: alpha(AppUi.accent, 0.28)),
       ),
       child: Icon(
         Icons.storefront_outlined,
-        color: const Color(0xFF2ED47A),
+        color: AppUi.accent,
         size: size * 0.48,
       ),
     );
@@ -505,19 +408,19 @@ class _LoginForm extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        const Text(
+        Text(
           'Sign in',
           style: TextStyle(
             fontSize: 26,
             fontWeight: FontWeight.w800,
-            color: Colors.white,
+            color: AppUi.ink(context),
           ),
         ),
         const SizedBox(height: 6),
         Text(
           'Use any valid user from the live user list to continue.',
           style: TextStyle(
-            color: alpha(Colors.white, 0.7),
+            color: AppUi.muted(context),
             fontSize: 13,
           ),
         ),
@@ -525,7 +428,7 @@ class _LoginForm extends StatelessWidget {
         Text(
           'Email',
           style: TextStyle(
-            color: alpha(Colors.white, 0.75),
+            color: AppUi.muted(context),
             fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
@@ -534,8 +437,9 @@ class _LoginForm extends StatelessWidget {
         TextField(
           controller: user,
           keyboardType: TextInputType.emailAddress,
-          style: const TextStyle(color: Color(0xFF17373C)),
+          style: TextStyle(color: AppUi.ink(context)),
           decoration: _fieldDecoration(
+            context,
             hint: 'Enter your email',
             icon: Icons.alternate_email_outlined,
           ),
@@ -545,7 +449,7 @@ class _LoginForm extends StatelessWidget {
         Text(
           'Password',
           style: TextStyle(
-            color: alpha(Colors.white, 0.75),
+            color: AppUi.muted(context),
             fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
@@ -554,8 +458,9 @@ class _LoginForm extends StatelessWidget {
         TextField(
           controller: pass,
           obscureText: obscure,
-          style: const TextStyle(color: Color(0xFF17373C)),
+          style: TextStyle(color: AppUi.ink(context)),
           decoration: _fieldDecoration(
+            context,
             hint: 'Enter your password',
             icon: Icons.lock_outline,
             suffix: IconButton(
@@ -563,7 +468,7 @@ class _LoginForm extends StatelessWidget {
                 obscure
                     ? Icons.visibility_outlined
                     : Icons.visibility_off_outlined,
-                color: const Color(0xFF5A7A7E),
+                color: AppUi.muted(context),
               ),
               onPressed: onToggleObscure,
             ),
@@ -574,7 +479,7 @@ class _LoginForm extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             errorText!,
-            style: const TextStyle(color: Color(0xFFFF8B8B), fontSize: 13),
+            style: const TextStyle(color: AppUi.danger, fontSize: 13),
           ),
         ],
         const SizedBox(height: 22),
@@ -595,8 +500,8 @@ class _LoginForm extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(
             color: usersError != null
-                ? const Color(0xFFFFB155)
-                : alpha(Colors.white, 0.55),
+                ? const Color(0xFFD97706)
+                : AppUi.muted(context),
             fontSize: 12,
           ),
         ),
@@ -604,26 +509,27 @@ class _LoginForm extends StatelessWidget {
     );
   }
 
-  InputDecoration _fieldDecoration({
+  InputDecoration _fieldDecoration(
+    BuildContext context, {
     required String hint,
     required IconData icon,
     Widget? suffix,
   }) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: TextStyle(color: alpha(const Color(0xFF17373C), 0.45)),
-      prefixIcon: Icon(icon, color: const Color(0xFF5A7A7E)),
+      hintStyle: TextStyle(color: alpha(AppUi.ink(context), 0.40)),
+      prefixIcon: Icon(icon, color: AppUi.muted(context)),
       suffixIcon: suffix,
       filled: true,
-      fillColor: Colors.white,
+      fillColor: AppUi.fill(context),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide.none,
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: AppUi.border(context)),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFF2ED47A), width: 1.5),
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: AppUi.accent, width: 1.5),
       ),
     );
   }

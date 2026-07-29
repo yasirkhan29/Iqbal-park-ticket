@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
@@ -52,7 +51,7 @@ class DashboardScreen extends StatelessWidget {
             'Check the sales, tickets and orders performance.',
             style: TextStyle(
               fontSize: 14,
-              color: _muted(context),
+              color: AppUi.muted(context),
             ),
           ),
           const SizedBox(height: 18),
@@ -287,22 +286,6 @@ class DashboardScreen extends StatelessWidget {
   }
 }
 
-Color _muted(BuildContext context) {
-  return Theme.of(context).brightness == Brightness.dark
-      ? const Color(0xB3FFFFFF)
-      : const Color(0xFF7B8794);
-}
-
-Color _title(BuildContext context) {
-  return Theme.of(context).brightness == Brightness.dark
-      ? Colors.white
-      : const Color(0xFF344767);
-}
-
-// =============================================================================
-// Soft white card (matches Soft UI Dashboard cards on park background)
-// =============================================================================
-
 class _SoftCard extends StatelessWidget {
   const _SoftCard({
     required this.child,
@@ -314,41 +297,23 @@ class _SoftCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool dark = Theme.of(context).brightness == Brightness.dark;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            color: dark
-                ? alpha(Colors.white, 0.14)
-                : alpha(Colors.white, 0.88),
-            border: Border.all(
-              color: alpha(Colors.white, dark ? 0.22 : 0.70),
-            ),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: alpha(
-                  dark ? const Color(0xFF0D2A30) : const Color(0xFF8AA8AE),
-                  dark ? 0.28 : 0.18,
-                ),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: child,
-        ),
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        color: AppUi.surface(context),
+        border: Border.all(color: AppUi.border(context)),
+      ),
+      child: DefaultTextStyle(
+        style: TextStyle(color: AppUi.ink(context)),
+        child: child,
       ),
     );
   }
 }
 
 // =============================================================================
-// KPI card — Soft UI style
+// KPI card
 // =============================================================================
 
 class _KpiCard extends StatelessWidget {
@@ -389,7 +354,7 @@ class _KpiCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w500,
-                    color: _muted(context),
+                    color: AppUi.muted(context),
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -400,7 +365,7 @@ class _KpiCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
-                    color: _title(context),
+                    color: AppUi.ink(context),
                     height: 1.1,
                   ),
                 ),
@@ -422,7 +387,7 @@ class _KpiCard extends StatelessWidget {
                         text: deltaSuffix,
                         style: TextStyle(
                           fontSize: 11,
-                          color: _muted(context),
+                          color: AppUi.muted(context),
                         ),
                       ),
                     ],
@@ -436,15 +401,8 @@ class _KpiCard extends StatelessWidget {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: const Color(0xFF344767),
-              borderRadius: BorderRadius.circular(10),
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: alpha(const Color(0xFF344767), 0.35),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                ),
-              ],
+              color: AppUi.accent,
+              borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(icon, color: Colors.white, size: 18),
           ),
@@ -485,26 +443,26 @@ class _ChartCard extends StatelessWidget {
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
-              color: _title(context),
+              color: AppUi.ink(context),
             ),
           ),
           const SizedBox(height: 2),
           Text(
             subtitle,
-            style: TextStyle(fontSize: 12, color: _muted(context)),
+            style: TextStyle(fontSize: 12, color: AppUi.muted(context)),
           ),
           const SizedBox(height: 12),
           SizedBox(height: 170, child: child),
           const SizedBox(height: 10),
-          Divider(height: 1, color: alpha(_muted(context), 0.25)),
+          Divider(height: 1, color: AppUi.border(context)),
           const SizedBox(height: 10),
           Row(
             children: <Widget>[
-              Icon(footerIcon, size: 14, color: _muted(context)),
+              Icon(footerIcon, size: 14, color: AppUi.muted(context)),
               const SizedBox(width: 6),
               Text(
                 footerText,
-                style: TextStyle(fontSize: 12, color: _muted(context)),
+                style: TextStyle(fontSize: 12, color: AppUi.muted(context)),
               ),
             ],
           ),
@@ -582,7 +540,7 @@ class _BarChart extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
-                        color: _muted(context),
+                        color: AppUi.muted(context),
                       ),
                     ),
                   ],
@@ -624,7 +582,7 @@ class _LineChart extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
-                        color: _muted(context),
+                        color: AppUi.muted(context),
                       ),
                     ),
                   )
@@ -756,7 +714,7 @@ class _ProjectsCard extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
-                  color: _title(context),
+                  color: AppUi.ink(context),
                 ),
               ),
               const SizedBox(height: 2),
@@ -767,7 +725,7 @@ class _ProjectsCard extends StatelessWidget {
                   const SizedBox(width: 4),
                   Text(
                     '$done done this month',
-                    style: TextStyle(fontSize: 12, color: _muted(context)),
+                    style: TextStyle(fontSize: 12, color: AppUi.muted(context)),
                   ),
                 ],
               ),
@@ -777,14 +735,14 @@ class _ProjectsCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 28),
                   child: Text(
                     'No orders yet. Head to the Order screen to sell tickets.',
-                    style: TextStyle(color: _muted(context)),
+                    style: TextStyle(color: AppUi.muted(context)),
                   ),
                 )
               else ...<Widget>[
                 if (!narrow) ...<Widget>[
                   const _ProjectsHeader(),
                   const SizedBox(height: 6),
-                  Divider(height: 1, color: alpha(_muted(context), 0.22)),
+                  Divider(height: 1, color: AppUi.border(context)),
                 ],
                 ...recent.map(
                   (OrderRecord o) =>
@@ -808,7 +766,7 @@ class _ProjectsHeader extends StatelessWidget {
       fontSize: 11,
       fontWeight: FontWeight.w700,
       letterSpacing: 0.6,
-      color: _muted(context),
+      color: AppUi.muted(context),
     );
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
@@ -865,8 +823,8 @@ class _ProjectRow extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
-            color: alpha(Colors.white, 0.08),
-            border: Border.all(color: alpha(Colors.white, 0.14)),
+            color: AppUi.fill(context),
+            border: Border.all(color: AppUi.border(context)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -891,7 +849,7 @@ class _ProjectRow extends StatelessWidget {
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 13,
-                        color: _title(context),
+                        color: AppUi.ink(context),
                       ),
                     ),
                   ),
@@ -900,7 +858,7 @@ class _ProjectRow extends StatelessWidget {
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 13,
-                      color: _title(context),
+                      color: AppUi.ink(context),
                     ),
                   ),
                 ],
@@ -913,7 +871,7 @@ class _ProjectRow extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: _title(context),
+                      color: AppUi.ink(context),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -964,7 +922,7 @@ class _ProjectRow extends StatelessWidget {
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 13,
-                      color: _title(context),
+                      color: AppUi.ink(context),
                     ),
                   ),
                 ),
@@ -987,7 +945,7 @@ class _ProjectRow extends StatelessWidget {
               style: TextStyle(
                 fontWeight: FontWeight.w600,
                 fontSize: 13,
-                color: _title(context),
+                color: AppUi.ink(context),
               ),
             ),
           ),
@@ -1001,7 +959,7 @@ class _ProjectRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: _title(context),
+                    color: AppUi.ink(context),
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -1055,7 +1013,7 @@ class _AvatarStack extends StatelessWidget {
               decoration: BoxDecoration(
                 color: _palette[i % _palette.length],
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 2),
+                border: Border.all(color: AppUi.surface(context), width: 2),
               ),
               child: Text(
                 letter,
@@ -1150,7 +1108,7 @@ class _OrdersOverview extends StatelessWidget {
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
-              color: _title(context),
+              color: AppUi.ink(context),
             ),
           ),
           const SizedBox(height: 2),
@@ -1160,7 +1118,7 @@ class _OrdersOverview extends StatelessWidget {
               const SizedBox(width: 2),
               Text(
                 '24% this month',
-                style: TextStyle(fontSize: 12, color: _muted(context)),
+                style: TextStyle(fontSize: 12, color: AppUi.muted(context)),
               ),
             ],
           ),
@@ -1237,7 +1195,7 @@ class _TimelineRow extends StatelessWidget {
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 13,
-                      color: _title(context),
+                      color: AppUi.ink(context),
                     ),
                   ),
                   const SizedBox(height: 3),
@@ -1246,7 +1204,7 @@ class _TimelineRow extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
-                      color: _muted(context),
+                      color: AppUi.muted(context),
                     ),
                   ),
                 ],

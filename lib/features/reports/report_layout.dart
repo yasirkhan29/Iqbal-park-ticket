@@ -1,10 +1,8 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/shared_widgets.dart';
 
-/// Shared Soft-UI style card used across all report screens.
+/// Shared minimal card used across all report screens.
 class ReportCard extends StatelessWidget {
   const ReportCard({
     super.key,
@@ -17,31 +15,20 @@ class ReportCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool dark = Theme.of(context).brightness == Brightness.dark;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Container(
-          width: double.infinity,
-          padding: padding,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            color: dark ? alpha(Colors.white, 0.12) : alpha(Colors.white, 0.86),
-            border: Border.all(color: alpha(Colors.white, dark ? 0.18 : 0.65)),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: alpha(
-                  dark ? const Color(0xFF0D2A30) : const Color(0xFF8AA8AE),
-                  dark ? 0.25 : 0.14,
-                ),
-                blurRadius: 16,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: child,
+    return Container(
+      width: double.infinity,
+      padding: padding,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        color: AppUi.surface(context),
+        border: Border.all(color: AppUi.border(context)),
+      ),
+      child: DefaultTextStyle(
+        style: TextStyle(
+          color: AppUi.ink(context),
+          fontSize: 14,
         ),
+        child: child,
       ),
     );
   }

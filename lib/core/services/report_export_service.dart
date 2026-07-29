@@ -8,6 +8,7 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../models/store_settings.dart';
+import '../../models/ticket_record.dart';
 
 /// A single key/value figure shown at the top of an exported report.
 class ReportStat {
@@ -318,6 +319,125 @@ class ReportExportService {
       onLayout: (PdfPageFormat format) async => bytes,
       name: doc.fileName,
     );
+  }
+
+  /// One thermal slip per ticket, in sequence order — avoids missing numbers
+  /// when bulk-printing 50–60 tickets on a single multi-column PDF page.
+  static Future<void> printTicketSlips({
+    required StoreSettings settings,
+    required String orderId,
+    required List<TicketRecord> tickets,
+    String branchName = '',
+  }) async {
+    final List<TicketRecord> ordered = List<TicketRecord>.of(tickets)
+      ..sort((TicketRecord a, TicketRecord b) {
+        if (a.sequenceNo != 0 && b.sequenceNo != 0) {
+          return a.sequenceNo.compareTo(b.sequenceNo);
+        }
+        return a.ticketId.compareTo(b.ticketId);
+      });
+
+    final pw.Document pdf = pw.Document();
+    for (final TicketRecord ticket in ordered) {
+      pdf.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat.roll80,
+          margin: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          build: (pw.Context ctx) {
+            return pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.center,
+              children: <pw.Widget>[
+                pw.Text(
+                  settings.storeName,
+                  style: pw.TextStyle(
+                    fontSize: 14,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                  textAlign: pw.TextAlign.center,
+                ),
+                if (branchName.isNotEmpty)
+                  pw.Text(
+                    branchName,
+                    style: pw.TextStyle(
+                      fontSize: 10,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                    textAlign: pw.TextAlign.center,
+                  ),
+                if (settings.address.isNotEmpty)
+                  pw.Text(
+                    settings.address,
+                    style: const pw.TextStyle(fontSize: 8),
+                    textAlign: pw.TextAlign.center,
+                  ),
+                pw.SizedBox(height: 6),
+                pw.Divider(thickness: 0.6),
+                pw.SizedBox(height: 4),
+                pw.Text(
+                  ticket.ticketId,
+                  style: pw.TextStyle(
+                    fontSize: 16,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.SizedBox(height: 4),
+                if (branchName.isNotEmpty) _slipRow('Branch', branchName),
+                _slipRow('Order', orderId),
+                _slipRow('Item', ticket.rideName),
+                _slipRow('Date', _formatTokenDate(ticket.date)),
+                _slipRow('Time', ticket.timeSlot),
+                if (ticket.sequenceNo > 0)
+                  _slipRow('Seq', '${ticket.sequenceNo}'),
+                pw.SizedBox(height: 6),
+                pw.Text(
+                  'PKR ${ticket.price.toStringAsFixed(0)}',
+                  style: pw.TextStyle(
+                    fontSize: 15,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.SizedBox(height: 6),
+                pw.Text(
+                  'Thank you — keep this ticket safe.',
+                  style: const pw.TextStyle(fontSize: 8),
+                  textAlign: pw.TextAlign.center,
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    }
+
+    final Uint8List bytes = await pdf.save();
+    await Printing.layoutPdf(
+      onLayout: (PdfPageFormat format) async => bytes,
+      name: 'tickets_$orderId',
+    );
+  }
+
+  static pw.Widget _slipRow(String label, String value) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(bottom: 2),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: <pw.Widget>[
+          pw.Text(label, style: const pw.TextStyle(fontSize: 9)),
+          pw.SizedBox(width: 6),
+          pw.Expanded(
+            child: pw.Text(
+              value,
+              style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+              textAlign: pw.TextAlign.right,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _formatTokenDate(DateTime date) {
+    return '${date.day.toString().padLeft(2, '0')}-${date.month.toString().padLeft(2, '0')}-${date.year}';
   }
 
   /// Saves the PDF. On web this triggers a browser download; on Windows it

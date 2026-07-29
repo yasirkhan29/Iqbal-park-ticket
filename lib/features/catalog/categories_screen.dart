@@ -75,9 +75,9 @@ class CategoriesScreen extends StatelessWidget {
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(14),
-                              color: alpha(Colors.white, 0.06),
+                              color: AppUi.fill(context),
                               border: Border.all(
-                                color: alpha(Colors.white, 0.14),
+                                color: AppUi.border(context),
                               ),
                             ),
                             child: Row(
@@ -106,8 +106,8 @@ class CategoriesScreen extends StatelessWidget {
                                       const SizedBox(height: 4),
                                       Text(
                                         '$itemCount items',
-                                        style: const TextStyle(
-                                          color: Color(0xB3FFFFFF),
+                                        style: TextStyle(
+                                          color: AppUi.muted(context),
                                           fontSize: 12,
                                         ),
                                       ),

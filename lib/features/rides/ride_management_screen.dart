@@ -117,7 +117,7 @@ class _RideManagementScreenState extends State<RideManagementScreen> {
                       hintText: 'Search rides',
                       prefixIcon: const Icon(Icons.search),
                       filled: true,
-                      fillColor: alpha(Colors.white, 0.08),
+                      fillColor: AppUi.fillStrong(context),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
@@ -129,7 +129,7 @@ class _RideManagementScreenState extends State<RideManagementScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(12),
-                      color: alpha(Colors.white, 0.08),
+                      color: AppUi.fillStrong(context),
                     ),
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<RideStatus?>(
@@ -223,7 +223,7 @@ class _RideManagementScreenState extends State<RideManagementScreen> {
                             ReportTh('Update', end: true, flex: 2),
                           ],
                         ),
-                        Divider(height: 16, color: alpha(Colors.white, 0.16)),
+                        Divider(height: 16, color: AppUi.border(context)),
                         ...filtered.map((RideInfo ride) {
                           return Padding(
                             padding: const EdgeInsets.symmetric(vertical: 8),
@@ -326,7 +326,7 @@ class _StatusDropdown extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
-        color: alpha(Colors.white, 0.08),
+        color: AppUi.fillStrong(context),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<RideStatus>(
@@ -367,8 +367,8 @@ class _RideListTile extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
-        color: alpha(Colors.white, 0.06),
-        border: Border.all(color: alpha(Colors.white, 0.10)),
+        color: AppUi.fill(context),
+        border: Border.all(color: AppUi.border(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -399,7 +399,7 @@ class _RideListTile extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             '${ride.category} · ${ride.durationMinutes} min · Cap ${ride.capacity}',
-            style: TextStyle(color: alpha(Colors.white, 0.72), fontSize: 12),
+            style: TextStyle(color: AppUi.muted(context), fontSize: 12),
           ),
           const SizedBox(height: 10),
           Row(
@@ -450,18 +450,18 @@ Future<void> _showAddRideDialog(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    const Text(
+                    Text(
                       'Add New Ride',
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        color: AppUi.ink(context),
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       'Create a new ride with pricing and operational details.',
-                      style: TextStyle(color: alpha(Colors.white, 0.72)),
+                      style: TextStyle(color: AppUi.muted(context)),
                     ),
                     const SizedBox(height: 18),
                     GlassTextField(
@@ -512,11 +512,11 @@ Future<void> _showAddRideDialog(
                             decoration: InputDecoration(
                               labelText: 'Status',
                               filled: true,
-                              fillColor: alpha(Colors.white, 0.06),
+                              fillColor: AppUi.fill(context),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(18),
                                 borderSide: BorderSide(
-                                  color: alpha(Colors.white, 0.12),
+                                  color: AppUi.border(context),
                                 ),
                               ),
                               focusedBorder: OutlineInputBorder(

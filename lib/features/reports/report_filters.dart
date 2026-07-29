@@ -323,11 +323,10 @@ class ReportFilterBar extends StatelessWidget {
   }
 
   BoxDecoration _fieldBox(BuildContext context) {
-    final bool dark = Theme.of(context).brightness == Brightness.dark;
     return BoxDecoration(
       borderRadius: BorderRadius.circular(12),
-      color: alpha(Colors.white, dark ? 0.08 : 0.55),
-      border: Border.all(color: alpha(Colors.white, dark ? 0.18 : 0.45)),
+      color: AppUi.fill(context),
+      border: Border.all(color: AppUi.border(context)),
     );
   }
 }

@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 import '../../models/app_enums.dart';
@@ -12,6 +10,36 @@ bool _isDarkMode(BuildContext context) {
   return Theme.of(context).brightness == Brightness.dark;
 }
 
+/// Minimal UI color helpers (theme-aware ink / fills / borders).
+class AppUi {
+  static const Color accent = Color(0xFF168E68);
+  static const Color accentBright = Color(0xFF2ED47A);
+  static const Color danger = Color(0xFFE5484D);
+
+  static bool dark(BuildContext context) => _isDarkMode(context);
+
+  static Color bg(BuildContext context) =>
+      dark(context) ? const Color(0xFF101413) : const Color(0xFFF4F5F4);
+
+  static Color surface(BuildContext context) =>
+      dark(context) ? const Color(0xFF1A1F1D) : Colors.white;
+
+  static Color ink(BuildContext context) =>
+      dark(context) ? const Color(0xFFF3F5F4) : const Color(0xFF121A18);
+
+  static Color muted(BuildContext context) =>
+      dark(context) ? const Color(0xFF9AA6A2) : const Color(0xFF5B6B66);
+
+  static Color border(BuildContext context) =>
+      dark(context) ? const Color(0xFF2C3532) : const Color(0xFFE3E8E6);
+
+  static Color fill(BuildContext context) =>
+      dark(context) ? alpha(Colors.white, 0.06) : const Color(0xFFF0F2F1);
+
+  static Color fillStrong(BuildContext context) =>
+      dark(context) ? alpha(Colors.white, 0.10) : const Color(0xFFE7EBE9);
+}
+
 class FeatureChip extends StatelessWidget {
   const FeatureChip({super.key, required this.label});
 
@@ -19,26 +47,25 @@ class FeatureChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isDarkMode = _isDarkMode(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: alpha(Colors.white, isDarkMode ? 0.20 : 0.34),
-        borderRadius: BorderRadius.circular(999),
-        border:
-            Border.all(color: alpha(Colors.white, isDarkMode ? 0.28 : 0.42)),
+        color: AppUi.fill(context),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppUi.border(context)),
       ),
       child: Text(
         label,
         style: TextStyle(
           fontWeight: FontWeight.w600,
-          color: isDarkMode ? Colors.white : const Color(0xFF17373C),
+          color: AppUi.ink(context),
         ),
       ),
     );
   }
 }
 
+/// Solid surface panel (keeps GlassPane name for compatibility).
 class GlassPane extends StatelessWidget {
   const GlassPane({
     super.key,
@@ -51,66 +78,23 @@ class GlassPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isDarkMode = _isDarkMode(context);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(34),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(34),
-            border: Border.all(
-              color: alpha(Colors.white, isDarkMode ? 0.42 : 0.54),
-            ),
-            gradient: LinearGradient(
-              colors: <Color>[
-                alpha(Colors.white, isDarkMode ? 0.34 : 0.50),
-                alpha(
-                  isDarkMode ? Colors.white : const Color(0xFFE9F7F8),
-                  isDarkMode ? 0.20 : 0.28,
-                ),
-                if (!isDarkMode) alpha(const Color(0xFF17373C), 0.10),
-              ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: alpha(
-                  isDarkMode
-                      ? const Color(0xFF245B67)
-                      : const Color(0xFF77A9AF),
-                  isDarkMode ? 0.18 : 0.16,
-                ),
-                blurRadius: 44,
-                offset: const Offset(0, 24),
-              ),
-            ],
-          ),
-          child: Stack(
-            children: <Widget>[
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                child: Container(
-                  height: 1.2,
-                  color: alpha(Colors.white, isDarkMode ? 0.36 : 0.52),
-                ),
-              ),
-              Positioned(
-                left: -20,
-                top: -30,
-                child: GlowOrb(
-                  size: 120,
-                  color: alpha(Colors.white, isDarkMode ? 0.18 : 0.24),
-                ),
-              ),
-              Padding(
-                padding: padding,
-                child: child,
-              ),
-            ],
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        color: AppUi.surface(context),
+        border: Border.all(color: AppUi.border(context)),
+      ),
+      child: DefaultTextStyle(
+        style: TextStyle(
+          color: AppUi.ink(context),
+          fontSize: 14,
+          fontWeight: FontWeight.w400,
+        ),
+        child: IconTheme(
+          data: IconThemeData(color: AppUi.ink(context)),
+          child: Padding(
+            padding: padding,
+            child: child,
           ),
         ),
       ),
@@ -118,110 +102,36 @@ class GlassPane extends StatelessWidget {
   }
 }
 
+/// App background. Use [showImage] on login for the park photo.
 class ParkBackground extends StatelessWidget {
-  const ParkBackground({super.key, required this.child});
+  const ParkBackground({
+    super.key,
+    required this.child,
+    this.showImage = false,
+  });
 
   final Widget child;
+  final bool showImage;
 
   @override
   Widget build(BuildContext context) {
-    final bool isDarkMode = _isDarkMode(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: isDarkMode ? const Color(0xFF3E747A) : const Color(0xFFE0F7F8),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          const Positioned.fill(
-            child: Image(
-              image: AssetImage('lib/assets/parkback.jpg'),
-              fit: BoxFit.cover,
-            ),
-          ),
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: <Color>[
-                    alpha(const Color(0xFFB5EFE7), isDarkMode ? 0.16 : 0.28),
-                    alpha(const Color(0xFF7BC4D5), isDarkMode ? 0.10 : 0.18),
-                    alpha(const Color(0xFF194A44), isDarkMode ? 0.28 : 0.12),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: <Color>[
-                    alpha(Colors.white, isDarkMode ? 0.06 : 0.20),
-                    Colors.transparent,
-                    alpha(Colors.black, isDarkMode ? 0.18 : 0.06),
-                  ],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            left: -120,
-            top: -70,
-            child: GlowOrb(
-              size: 340,
-              color: alpha(const Color(0xFFDDFBF2), isDarkMode ? 0.36 : 0.48),
-            ),
-          ),
-          Positioned(
-            right: -100,
-            top: 40,
-            child: GlowOrb(
-              size: 360,
-              color: alpha(const Color(0xFF77CFEA), isDarkMode ? 0.20 : 0.26),
-            ),
-          ),
-          Positioned(
-            bottom: -80,
-            left: 140,
-            child: GlowOrb(
-              size: 320,
-              color: alpha(const Color(0xFF7BCB83), isDarkMode ? 0.18 : 0.20),
-            ),
-          ),
-          Positioned(
-            right: 90,
-            bottom: -40,
-            child: GlowOrb(
-              size: 260,
-              color: alpha(const Color(0xFFF5D58B), isDarkMode ? 0.16 : 0.20),
-            ),
-          ),
-          Positioned(
-            left: -40,
-            bottom: -20,
-            child: _SoftLeaf(
-              width: 180,
-              height: 260,
-              color: alpha(const Color(0xFF2D7554), isDarkMode ? 0.14 : 0.10),
-            ),
-          ),
-          Positioned(
-            right: 20,
-            bottom: -30,
-            child: _SoftLeaf(
-              width: 140,
-              height: 220,
-              color: alpha(const Color(0xFF295E46), isDarkMode ? 0.10 : 0.08),
-            ),
-          ),
-          child,
-        ],
-      ),
+    if (!showImage) {
+      return ColoredBox(
+        color: AppUi.bg(context),
+        child: child,
+      );
+    }
+
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        const Image(
+          image: AssetImage('lib/assets/parkback.jpg'),
+          fit: BoxFit.cover,
+        ),
+        ColoredBox(color: alpha(Colors.black, 0.28)),
+        child,
+      ],
     );
   }
 }
@@ -235,55 +145,7 @@ class GlowOrb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: <Color>[color, Colors.transparent],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SoftLeaf extends StatelessWidget {
-  const _SoftLeaf({
-    required this.width,
-    required this.height,
-    required this.color,
-  });
-
-  final double width;
-  final double height;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Transform.rotate(
-      angle: -.35,
-      child: Container(
-        width: width,
-        height: height,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.only(
-            topLeft: Radius.circular(width),
-            topRight: Radius.circular(width * .3),
-            bottomLeft: Radius.circular(width * .2),
-            bottomRight: Radius.circular(width),
-          ),
-          gradient: LinearGradient(
-            colors: <Color>[
-              color,
-              alpha(color, 0.06),
-            ],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
-        ),
-      ),
+      child: SizedBox(width: size, height: size),
     );
   }
 }
@@ -300,30 +162,22 @@ class InfoPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isDarkMode = _isDarkMode(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: alpha(Colors.white, isDarkMode ? 0.12 : 0.32),
-        borderRadius: BorderRadius.circular(18),
-        border:
-            Border.all(color: alpha(Colors.white, isDarkMode ? 0.18 : 0.38)),
+        color: AppUi.fill(context),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppUi.border(context)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(
-            icon,
-            size: 18,
-            color: isDarkMode ? Colors.white : const Color(0xFF17373C),
-          ),
+          Icon(icon, size: 18, color: AppUi.ink(context)),
           const SizedBox(width: 10),
           Flexible(
             child: Text(
               label,
-              style: TextStyle(
-                color: isDarkMode ? Colors.white : const Color(0xFF17373C),
-              ),
+              style: TextStyle(color: AppUi.ink(context)),
             ),
           ),
         ],
@@ -345,11 +199,11 @@ class StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: alpha(color, 0.18),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: alpha(color, 0.35)),
+        color: alpha(color, 0.12),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: alpha(color, 0.28)),
       ),
       child: Text(
         label,
@@ -378,10 +232,17 @@ class SectionHeaderCard extends StatelessWidget {
         children: <Widget>[
           Text(
             title,
-            style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
+              color: AppUi.ink(context),
+            ),
           ),
           const SizedBox(height: 8),
-          Text(subtitle),
+          Text(
+            subtitle,
+            style: TextStyle(color: AppUi.muted(context)),
+          ),
         ],
       ),
     );
@@ -414,15 +275,22 @@ class MetricCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             CircleAvatar(
-              backgroundColor: alpha(accent, 0.2),
+              backgroundColor: alpha(accent, 0.12),
               child: Icon(icon, color: accent),
             ),
             const SizedBox(height: 18),
-            Text(title, style: const TextStyle(color: Color(0xB3FFFFFF))),
+            Text(
+              title,
+              style: TextStyle(color: AppUi.muted(context)),
+            ),
             const SizedBox(height: 8),
             Text(
               value,
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+                color: AppUi.ink(context),
+              ),
             ),
           ],
         ),
@@ -445,7 +313,6 @@ class SummaryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isDarkMode = _isDarkMode(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
@@ -455,6 +322,7 @@ class SummaryRow extends StatelessWidget {
               label,
               style: TextStyle(
                 fontWeight: emphasize ? FontWeight.w700 : FontWeight.w500,
+                color: AppUi.ink(context),
               ),
             ),
           ),
@@ -462,10 +330,8 @@ class SummaryRow extends StatelessWidget {
             'PKR ${value.toStringAsFixed(0)}',
             style: TextStyle(
               fontSize: emphasize ? 22 : 16,
-              fontWeight: FontWeight.w800,
-              color: emphasize
-                  ? const Color(0xFF2ED47A)
-                  : (isDarkMode ? Colors.white : const Color(0xFF17373C)),
+              fontWeight: FontWeight.w700,
+              color: emphasize ? AppUi.accent : AppUi.ink(context),
             ),
           ),
         ],
@@ -488,27 +354,34 @@ class StepperRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isDarkMode = _isDarkMode(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: alpha(Colors.white, isDarkMode ? 0.05 : 0.26),
-          borderRadius: BorderRadius.circular(18),
-          border:
-              Border.all(color: alpha(Colors.white, isDarkMode ? 0.10 : 0.30)),
+          color: AppUi.fill(context),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppUi.border(context)),
         ),
         child: Row(
           children: <Widget>[
-            Expanded(child: Text(label)),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(color: AppUi.ink(context)),
+              ),
+            ),
             IconButton(
               onPressed: count == 0 ? null : () => onChanged(count - 1),
               icon: const Icon(Icons.remove_circle_outline),
             ),
             Text(
               '$count',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: AppUi.ink(context),
+              ),
             ),
             IconButton(
               onPressed: () => onChanged(count + 1),
@@ -543,17 +416,22 @@ class RevenueBar extends StatelessWidget {
       children: <Widget>[
         Row(
           children: <Widget>[
-            Expanded(child: Text(name)),
-            Text('PKR ${amount.toStringAsFixed(0)}'),
+            Expanded(
+              child: Text(name, style: TextStyle(color: AppUi.ink(context))),
+            ),
+            Text(
+              'PKR ${amount.toStringAsFixed(0)}',
+              style: TextStyle(color: AppUi.muted(context)),
+            ),
           ],
         ),
         const SizedBox(height: 8),
         ClipRRect(
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(4),
           child: LinearProgressIndicator(
             value: fill,
-            minHeight: 10,
-            backgroundColor: alpha(Colors.white, 0.08),
+            minHeight: 8,
+            backgroundColor: AppUi.fillStrong(context),
             valueColor: AlwaysStoppedAnimation<Color>(color),
           ),
         ),
@@ -580,28 +458,24 @@ class GlassTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isDarkMode = _isDarkMode(context);
     return TextField(
       controller: controller,
       obscureText: obscureText,
       onChanged: onChanged,
+      style: TextStyle(color: AppUi.ink(context)),
       decoration: InputDecoration(
         labelText: label,
-        prefixIcon: Icon(
-          icon,
-          color: isDarkMode ? Colors.white : const Color(0xFF17373C),
-        ),
+        labelStyle: TextStyle(color: AppUi.muted(context)),
+        prefixIcon: Icon(icon, color: AppUi.muted(context)),
         filled: true,
-        fillColor: alpha(Colors.white, isDarkMode ? 0.06 : 0.34),
+        fillColor: AppUi.fill(context),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(
-            color: alpha(Colors.white, isDarkMode ? 0.12 : 0.36),
-          ),
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: AppUi.border(context)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
-          borderSide: const BorderSide(color: Color(0xFF2ED47A)),
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: AppUi.accent, width: 1.5),
         ),
       ),
     );
@@ -644,21 +518,19 @@ class AppTopBar extends StatelessWidget {
               color: Colors.transparent,
               child: InkWell(
                 onTap: onMenuPressed,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(8),
                 child: Container(
                   width: 42,
                   height: 42,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    color: alpha(Colors.white, 0.16),
-                    border: Border.all(
-                      color: alpha(Colors.white, 0.40),
-                    ),
+                    borderRadius: BorderRadius.circular(8),
+                    color: AppUi.fill(context),
+                    border: Border.all(color: AppUi.border(context)),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.menu_rounded,
-                    color: Colors.white,
+                    color: AppUi.ink(context),
                   ),
                 ),
               ),
@@ -667,14 +539,15 @@ class AppTopBar extends StatelessWidget {
           ],
           const Icon(
             Icons.confirmation_number_outlined,
-            color: Color(0xFF1E9F72),
+            color: AppUi.accent,
           ),
           const SizedBox(width: 8),
           Text(
             'ParkPass',
             style: TextStyle(
               fontSize: phone ? 18 : 22,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
+              color: AppUi.ink(context),
             ),
           ),
           const Spacer(),
@@ -682,17 +555,21 @@ class AppTopBar extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: alpha(Colors.white, 0.14),
-                borderRadius: BorderRadius.circular(999),
+                color: AppUi.fill(context),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppUi.border(context)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  const Icon(Icons.store_outlined, size: 16),
+                  Icon(Icons.store_outlined, size: 16, color: AppUi.muted(context)),
                   const SizedBox(width: 6),
                   Text(
                     branchName,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: AppUi.ink(context),
+                    ),
                   ),
                 ],
               ),
@@ -703,15 +580,20 @@ class AppTopBar extends StatelessWidget {
             tooltip: isDarkMode ? 'Light mode' : 'Dark mode',
             icon: Icon(
               isDarkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+              color: AppUi.ink(context),
             ),
           ),
           CircleAvatar(
             radius: phone ? 16 : 20,
-            backgroundColor: alpha(Colors.white, 0.10),
+            backgroundColor: alpha(AppUi.accent, 0.12),
             child: Text(
               operatorName.isNotEmpty
                   ? operatorName.substring(0, 1).toUpperCase()
                   : 'O',
+              style: TextStyle(
+                color: AppUi.accent,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
           if (!phone) ...<Widget>[
@@ -720,13 +602,16 @@ class AppTopBar extends StatelessWidget {
               child: Text(
                 operatorName,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: AppUi.ink(context),
+                ),
               ),
             ),
             const SizedBox(width: 8),
             IconButton(
               onPressed: onLogout,
-              icon: const Icon(Icons.logout),
+              icon: Icon(Icons.logout, color: AppUi.ink(context)),
               tooltip: 'Logout',
             ),
           ],
@@ -736,7 +621,7 @@ class AppTopBar extends StatelessWidget {
   }
 }
 
-/// Phone / tablet navigation drawer (glass style).
+/// Phone / tablet navigation drawer.
 class AppNavDrawer extends StatelessWidget {
   const AppNavDrawer({
     super.key,
@@ -820,27 +705,23 @@ class AppSideMenuPanel extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  color: alpha(const Color(0xFF2ED47A), 0.22),
-                  border: Border.all(
-                    color: alpha(const Color(0xFF2ED47A), 0.45),
-                  ),
+                  borderRadius: BorderRadius.circular(10),
+                  color: alpha(AppUi.accent, 0.12),
+                  border: Border.all(color: alpha(AppUi.accent, 0.28)),
                 ),
-                child: const Icon(
-                  Icons.park,
-                  color: Color(0xFF2ED47A),
-                ),
+                child: const Icon(Icons.park, color: AppUi.accent),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    const Text(
+                    Text(
                       'ParkPass',
                       style: TextStyle(
                         fontSize: 20,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
+                        color: AppUi.ink(context),
                       ),
                     ),
                     Text(
@@ -849,9 +730,7 @@ class AppSideMenuPanel extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
-                        color: isDarkMode
-                            ? alpha(Colors.white, 0.72)
-                            : const Color(0xFF3A555A),
+                        color: AppUi.muted(context),
                       ),
                     ),
                   ],
@@ -864,12 +743,13 @@ class AppSideMenuPanel extends StatelessWidget {
                   isDarkMode
                       ? Icons.light_mode_outlined
                       : Icons.dark_mode_outlined,
+                  color: AppUi.ink(context),
                 ),
               ),
               IconButton(
                 tooltip: 'Close',
                 onPressed: onClose,
-                icon: const Icon(Icons.close_rounded),
+                icon: Icon(Icons.close_rounded, color: AppUi.ink(context)),
               ),
             ],
           ),
@@ -877,19 +757,23 @@ class AppSideMenuPanel extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              color: alpha(Colors.white, isDarkMode ? 0.08 : 0.28),
+              borderRadius: BorderRadius.circular(10),
+              color: AppUi.fill(context),
+              border: Border.all(color: AppUi.border(context)),
             ),
             child: Row(
               children: <Widget>[
                 CircleAvatar(
                   radius: 16,
-                  backgroundColor: alpha(const Color(0xFF2ED47A), 0.25),
+                  backgroundColor: alpha(AppUi.accent, 0.14),
                   child: Text(
                     operatorName.isNotEmpty
                         ? operatorName.substring(0, 1).toUpperCase()
                         : 'O',
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AppUi.accent,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -898,14 +782,17 @@ class AppSideMenuPanel extends StatelessWidget {
                     operatorName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: AppUi.ink(context),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 12),
-          Divider(height: 1, color: alpha(Colors.white, 0.18)),
+          Divider(height: 1, color: AppUi.border(context)),
           const SizedBox(height: 8),
           Expanded(
             child: ListView.builder(
@@ -913,30 +800,28 @@ class AppSideMenuPanel extends StatelessWidget {
               itemBuilder: (BuildContext context, int index) {
                 final AppSection section = AppSection.values[index];
                 final bool active = section == current;
-                final Color muted = isDarkMode
-                    ? alpha(Colors.white, 0.72)
-                    : const Color(0xFF3A555A);
+                final Color muted = AppUi.muted(context);
                 return Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
+                  padding: const EdgeInsets.only(bottom: 2),
                   child: Material(
                     color: Colors.transparent,
                     child: InkWell(
                       onTap: () => onChanged(section),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(8),
                       child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 160),
+                        duration: const Duration(milliseconds: 140),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 11,
                         ),
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(8),
                           color: active
-                              ? alpha(const Color(0xFF2ED47A), 0.30)
+                              ? alpha(AppUi.accent, 0.12)
                               : Colors.transparent,
                           border: Border.all(
                             color: active
-                                ? alpha(const Color(0xFF2ED47A), 0.55)
+                                ? alpha(AppUi.accent, 0.35)
                                 : Colors.transparent,
                           ),
                         ),
@@ -945,7 +830,7 @@ class AppSideMenuPanel extends StatelessWidget {
                             Icon(
                               section.icon,
                               size: 20,
-                              color: active ? const Color(0xFF2ED47A) : muted,
+                              color: active ? AppUi.accent : muted,
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -954,13 +839,9 @@ class AppSideMenuPanel extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: active
-                                      ? FontWeight.w800
+                                      ? FontWeight.w700
                                       : FontWeight.w500,
-                                  color: active
-                                      ? (isDarkMode
-                                          ? Colors.white
-                                          : const Color(0xFF0F2F32))
-                                      : muted,
+                                  color: active ? AppUi.ink(context) : muted,
                                 ),
                               ),
                             ),
@@ -968,7 +849,7 @@ class AppSideMenuPanel extends StatelessWidget {
                               const Icon(
                                 Icons.chevron_right_rounded,
                                 size: 18,
-                                color: Color(0xFF2ED47A),
+                                color: AppUi.accent,
                               ),
                           ],
                         ),
@@ -982,7 +863,7 @@ class AppSideMenuPanel extends StatelessWidget {
           const SizedBox(height: 8),
           InkWell(
             onTap: onLogout,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(8),
             child: Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(
@@ -990,22 +871,20 @@ class AppSideMenuPanel extends StatelessWidget {
                 vertical: 12,
               ),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                color: alpha(const Color(0xFFFF6B6B), 0.12),
-                border: Border.all(
-                  color: alpha(const Color(0xFFFF6B6B), 0.28),
-                ),
+                borderRadius: BorderRadius.circular(8),
+                color: alpha(AppUi.danger, 0.08),
+                border: Border.all(color: alpha(AppUi.danger, 0.22)),
               ),
               child: const Row(
                 children: <Widget>[
-                  Icon(Icons.logout, size: 20, color: Color(0xFFFF6B6B)),
+                  Icon(Icons.logout, size: 20, color: AppUi.danger),
                   SizedBox(width: 10),
                   Text(
                     'Logout',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFFFF6B6B),
+                      color: AppUi.danger,
                     ),
                   ),
                 ],
@@ -1032,7 +911,6 @@ class AppSidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isDarkMode = _isDarkMode(context);
     return SizedBox(
       width: 228,
       child: GlassPane(
@@ -1044,45 +922,32 @@ class AppSidebar extends StatelessWidget {
                 child: Column(
                   children: AppSection.values.map((AppSection section) {
                     final bool active = section == current;
-                    final Color muted = isDarkMode
-                        ? alpha(Colors.white, 0.72)
-                        : const Color(0xFF3A555A);
+                    final Color muted = AppUi.muted(context);
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 2),
                       child: Material(
                         color: Colors.transparent,
                         child: InkWell(
                           onTap: () => onChanged(section),
-                          borderRadius: BorderRadius.circular(10),
-                          hoverColor: alpha(const Color(0xFF2ED47A), 0.10),
-                          splashColor: alpha(const Color(0xFF2ED47A), 0.18),
+                          borderRadius: BorderRadius.circular(8),
+                          hoverColor: alpha(AppUi.accent, 0.08),
+                          splashColor: alpha(AppUi.accent, 0.14),
                           child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
+                            duration: const Duration(milliseconds: 140),
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
                               vertical: 7,
                             ),
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(8),
                               color: active
-                                  ? alpha(const Color(0xFF2ED47A), 0.34)
+                                  ? alpha(AppUi.accent, 0.12)
                                   : Colors.transparent,
                               border: Border.all(
                                 color: active
-                                    ? alpha(const Color(0xFF2ED47A), 0.55)
+                                    ? alpha(AppUi.accent, 0.35)
                                     : Colors.transparent,
-                                width: 1.2,
                               ),
-                              boxShadow: active
-                                  ? <BoxShadow>[
-                                      BoxShadow(
-                                        color: alpha(
-                                            const Color(0xFF2ED47A), 0.22),
-                                        blurRadius: 12,
-                                        offset: const Offset(0, 4),
-                                      ),
-                                    ]
-                                  : null,
                             ),
                             child: Row(
                               children: <Widget>[
@@ -1092,16 +957,15 @@ class AppSidebar extends StatelessWidget {
                                   margin: const EdgeInsets.only(right: 10),
                                   decoration: BoxDecoration(
                                     color: active
-                                        ? const Color(0xFF2ED47A)
+                                        ? AppUi.accent
                                         : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(4),
+                                    borderRadius: BorderRadius.circular(2),
                                   ),
                                 ),
                                 Icon(
                                   section.icon,
                                   size: 18,
-                                  color:
-                                      active ? const Color(0xFF2ED47A) : muted,
+                                  color: active ? AppUi.accent : muted,
                                 ),
                                 const SizedBox(width: 9),
                                 Expanded(
@@ -1110,13 +974,10 @@ class AppSidebar extends StatelessWidget {
                                     style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: active
-                                          ? FontWeight.w800
+                                          ? FontWeight.w700
                                           : FontWeight.w500,
-                                      color: active
-                                          ? (isDarkMode
-                                              ? Colors.white
-                                              : const Color(0xFF0F2F32))
-                                          : muted,
+                                      color:
+                                          active ? AppUi.ink(context) : muted,
                                     ),
                                   ),
                                 ),
@@ -1131,11 +992,11 @@ class AppSidebar extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            Divider(height: 1, color: alpha(Colors.white, 0.18)),
+            Divider(height: 1, color: AppUi.border(context)),
             const SizedBox(height: 6),
             InkWell(
               onTap: onLogout,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(8),
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
@@ -1143,22 +1004,20 @@ class AppSidebar extends StatelessWidget {
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  color: alpha(const Color(0xFFFF6B6B), 0.12),
-                  border: Border.all(
-                    color: alpha(const Color(0xFFFF6B6B), 0.28),
-                  ),
+                  borderRadius: BorderRadius.circular(8),
+                  color: alpha(AppUi.danger, 0.08),
+                  border: Border.all(color: alpha(AppUi.danger, 0.22)),
                 ),
                 child: const Row(
                   children: <Widget>[
-                    Icon(Icons.logout, size: 20, color: Color(0xFFFF6B6B)),
+                    Icon(Icons.logout, size: 20, color: AppUi.danger),
                     SizedBox(width: 10),
                     Text(
                       'Logout',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFFFF6B6B),
+                        color: AppUi.danger,
                       ),
                     ),
                   ],

@@ -14,6 +14,7 @@ class ClosingSession {
     required this.closedAt,
     required this.counts,
     required this.notes,
+    this.saleAmount = 0.0,
   });
 
   final String id;
@@ -24,6 +25,7 @@ class ClosingSession {
   final DateTime closedAt;
   final List<DenominationCount> counts;
   final String notes;
+  final double saleAmount;
 
   double get countedTotal =>
       counts.fold<double>(0, (double sum, DenominationCount c) => sum + c.total);

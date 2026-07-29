@@ -20,7 +20,7 @@ class LanSyncBadge extends StatelessWidget {
     final bool online = lanLink.lanAvailable || network.isConnected;
     final int pending = sync.pendingCount;
 
-    final Color dot = online ? const Color(0xFF45D483) : const Color(0xFFEF4444);
+    final Color dot = online ? AppUi.accent : AppUi.danger;
     final String roleTag = network.isServer ? 'SRV' : 'CLI';
     final String hostBit = network.isServer
         ? network.localHostname
@@ -61,13 +61,13 @@ class LanSyncBadge extends StatelessWidget {
                     : 'LAN down — Hive mode. Queued: ${sync.pendingCount}'),
           );
         },
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(8),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            color: alpha(Colors.white, 0.16),
-            border: Border.all(color: alpha(Colors.white, 0.28)),
+            borderRadius: BorderRadius.circular(8),
+            color: AppUi.surface(context),
+            border: Border.all(color: AppUi.border(context)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -78,31 +78,25 @@ class LanSyncBadge extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: dot,
                   shape: BoxShape.circle,
-                  boxShadow: <BoxShadow>[
-                    BoxShadow(
-                      color: alpha(dot, 0.55),
-                      blurRadius: 6,
-                    ),
-                  ],
                 ),
               ),
               const SizedBox(width: 8),
               Text(
                 label,
                 style: TextStyle(
-                  color: alpha(Colors.white, 0.92),
+                  color: AppUi.ink(context),
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
               ),
               if (sync.isSyncing) ...<Widget>[
                 const SizedBox(width: 8),
-                const SizedBox(
+                SizedBox(
                   width: 12,
                   height: 12,
                   child: CircularProgressIndicator(
                     strokeWidth: 1.6,
-                    color: Colors.white,
+                    color: AppUi.accent,
                   ),
                 ),
               ],

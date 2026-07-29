@@ -11,7 +11,7 @@ import '../../models/ride_info.dart';
 import '../../providers/app_controller.dart';
 import '../printer/legacy_print_dialog.dart';
 
-/// POS-style ride booking — matches Order / Park Tickets glass layout.
+/// POS-style ride booking — multi-ride cart, one receipt slip per ticket.
 class BookingScreen extends StatefulWidget {
   const BookingScreen({
     super.key,
@@ -27,10 +27,9 @@ class BookingScreen extends StatefulWidget {
 }
 
 class _BookingScreenState extends State<BookingScreen> {
-  String? _selectedRideId;
-  int _adultCount = 1;
-  int _childCount = 0;
-  int _vipCount = 0;
+  /// rideId → ticket counts for that ride.
+  final Map<String, _CartLine> _cart = <String, _CartLine>{};
+  String? _activeRideId;
   String _timeSlot = '04:00 PM';
   PaymentMethod _paymentMethod = PaymentMethod.cash;
   final DateTime _date = DateTime.now();
@@ -55,11 +54,11 @@ class _BookingScreenState extends State<BookingScreen> {
     super.dispose();
   }
 
-  RideInfo? get _selectedRide {
-    if (_selectedRideId == null) return null;
-    return widget.controller.rides
-        .firstWhere((RideInfo ride) => ride.id == _selectedRideId);
-  }
+  RideInfo? get _activeRide =>
+      _activeRideId == null ? null : _rideById(_activeRideId!);
+
+  _CartLine? get _activeLine =>
+      _activeRideId == null ? null : _cart[_activeRideId!];
 
   List<String> get _categories {
     return widget.controller.rides
@@ -81,14 +80,28 @@ class _BookingScreenState extends State<BookingScreen> {
     }).toList();
   }
 
-  int get _ticketCount => _adultCount + _childCount + _vipCount;
+  List<MapEntry<String, _CartLine>> get _cartEntries =>
+      _cart.entries.toList(growable: false);
+
+  int get _ticketCount => _cart.values.fold<int>(
+        0,
+        (int sum, _CartLine line) => sum + line.ticketCount,
+      );
+
+  double _lineSubtotal(RideInfo ride, _CartLine line) {
+    return (line.adultCount * ride.price) +
+        (line.childCount * ride.price * 0.7) +
+        (line.vipCount * ride.price * 1.5);
+  }
 
   double get _subtotal {
-    final RideInfo? ride = _selectedRide;
-    if (ride == null) return 0;
-    return (_adultCount * ride.price) +
-        (_childCount * ride.price * 0.7) +
-        (_vipCount * ride.price * 1.5);
+    double sum = 0;
+    for (final MapEntry<String, _CartLine> e in _cart.entries) {
+      final RideInfo ride = widget.controller.rides
+          .firstWhere((RideInfo r) => r.id == e.key);
+      sum += _lineSubtotal(ride, e.value);
+    }
+    return sum;
   }
 
   double get _tax => _subtotal * 0.12;
@@ -100,36 +113,98 @@ class _BookingScreenState extends State<BookingScreen> {
 
   double get _total => (_subtotal + _tax - _discount).clamp(0, double.infinity);
 
-  bool get _canBook =>
-      _selectedRide != null &&
-      _selectedRide!.status == RideStatus.open &&
-      _ticketCount > 0;
+  bool get _canBook => _cart.isNotEmpty && _ticketCount > 0;
+
+  RideInfo? _rideById(String id) {
+    for (final RideInfo r in widget.controller.rides) {
+      if (r.id == id) return r;
+    }
+    return null;
+  }
+
+  void _selectRide(RideInfo ride) {
+    if (ride.status != RideStatus.open) return;
+    setState(() {
+      if (!_cart.containsKey(ride.id)) {
+        _cart[ride.id] = _CartLine(adultCount: 1);
+      }
+      _activeRideId = ride.id;
+    });
+  }
+
+  void _removeRide(String rideId) {
+    setState(() {
+      _cart.remove(rideId);
+      if (_activeRideId == rideId) {
+        _activeRideId = _cart.isEmpty ? null : _cart.keys.first;
+      }
+    });
+  }
+
+  void _updateActiveCounts({int? adult, int? child, int? vip}) {
+    final String? id = _activeRideId;
+    if (id == null || !_cart.containsKey(id)) return;
+    setState(() {
+      final _CartLine line = _cart[id]!;
+      final _CartLine next = line.copyWith(
+        adultCount: adult,
+        childCount: child,
+        vipCount: vip,
+      );
+      if (next.ticketCount <= 0) {
+        _cart.remove(id);
+        _activeRideId = _cart.isEmpty ? null : _cart.keys.first;
+      } else {
+        _cart[id] = next;
+      }
+    });
+  }
 
   void _completeBooking() {
     if (!_canBook) return;
-    final BookingRecord booking = widget.controller.createBooking(
-      BookingDraft(
-        rideId: _selectedRide!.id,
-        customerName: _customerController.text,
-        adultCount: _adultCount,
-        childCount: _childCount,
-        vipCount: _vipCount,
-        date: _date,
-        timeSlot: _timeSlot,
-        paymentMethod: _paymentMethod,
-        couponCode: _couponController.text,
-      ),
-    );
+
+    final String customer = _customerController.text;
+    final String coupon = _couponController.text;
+    final List<BookingRecord> created = <BookingRecord>[];
+
+    for (final MapEntry<String, _CartLine> e in _cartEntries) {
+      final _CartLine line = e.value;
+      if (line.ticketCount <= 0) continue;
+      created.add(
+        widget.controller.createBooking(
+          BookingDraft(
+            rideId: e.key,
+            customerName: customer,
+            adultCount: line.adultCount,
+            childCount: line.childCount,
+            vipCount: line.vipCount,
+            date: _date,
+            timeSlot: _timeSlot,
+            paymentMethod: _paymentMethod,
+            couponCode: coupon,
+          ),
+        ),
+      );
+    }
+
+    if (created.isEmpty) return;
+
     showDialog<void>(
       context: context,
-      builder: (BuildContext context) => LegacyPrintDialog(booking: booking),
+      barrierDismissible: false,
+      builder: (BuildContext context) => LegacyPrintDialog(
+        bookings: created,
+        branchName: widget.controller.currentBranch.name,
+      ),
     ).then((_) {
       if (!mounted) return;
-      showGlassSnackBar(context, 'Booking complete · ${booking.transactionId}');
+      final String ref = created.length == 1
+          ? created.first.transactionId
+          : '${created.length} rides · ${created.first.transactionId}';
+      showGlassSnackBar(context, 'Booking complete · $ref');
       setState(() {
-        _adultCount = 1;
-        _childCount = 0;
-        _vipCount = 0;
+        _cart.clear();
+        _activeRideId = null;
         _customerController.clear();
         _couponController.clear();
       });
@@ -171,6 +246,18 @@ class _BookingScreenState extends State<BookingScreen> {
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
                 ),
               ),
+              if (_cart.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Text(
+                    '${_cart.length} ride${_cart.length == 1 ? '' : 's'} · $_ticketCount tix',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AppUi.muted(context),
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
               SizedBox(
                 width: 200,
                 child: TextField(
@@ -197,7 +284,7 @@ class _BookingScreenState extends State<BookingScreen> {
                 ? Center(
                     child: Text(
                       'No rides match your filters.',
-                      style: TextStyle(color: alpha(Colors.white, 0.7)),
+                      style: TextStyle(color: AppUi.muted(context)),
                     ),
                   )
                 : LayoutBuilder(
@@ -215,13 +302,14 @@ class _BookingScreenState extends State<BookingScreen> {
                         itemBuilder: (BuildContext ctx, int i) {
                           final RideInfo ride = rides[i];
                           final bool open = ride.status == RideStatus.open;
+                          final int qty = _cart[ride.id]?.ticketCount ?? 0;
                           return _RideTile(
                             ride: ride,
-                            selected: ride.id == _selectedRideId,
+                            selected: ride.id == _activeRideId,
+                            inCart: qty > 0,
+                            cartQty: qty,
                             enabled: open,
-                            onTap: open
-                                ? () => setState(() => _selectedRideId = ride.id)
-                                : null,
+                            onTap: open ? () => _selectRide(ride) : null,
                           );
                         },
                       );
@@ -277,11 +365,11 @@ class _BookingScreenState extends State<BookingScreen> {
           borderRadius: BorderRadius.circular(999),
           color: selected
               ? alpha(const Color(0xFF2ED47A), 0.24)
-              : alpha(Colors.white, 0.10),
+              : AppUi.fillStrong(context),
           border: Border.all(
             color: selected
                 ? const Color(0xFF2ED47A)
-                : alpha(Colors.white, 0.20),
+                : AppUi.border(context),
           ),
         ),
         child: Text(
@@ -300,15 +388,15 @@ class _BookingScreenState extends State<BookingScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          _ticketSteppers(compact: true),
+          if (_activeLine != null) _ticketSteppers(compact: true),
           const SizedBox(height: 8),
           Row(
             children: <Widget>[
               Expanded(
                 child: Text(
-                  _selectedRide == null
-                      ? 'Select a ride'
-                      : '$_ticketCount tickets · PKR ${_total.toStringAsFixed(0)}',
+                  _cart.isEmpty
+                      ? 'Tap rides to add'
+                      : '$_ticketCount tickets · ${_cart.length} rides · PKR ${_total.toStringAsFixed(0)}',
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
@@ -341,7 +429,8 @@ class _BookingScreenState extends State<BookingScreen> {
   }
 
   Widget _buildCheckoutPanel() {
-    final RideInfo? ride = _selectedRide;
+    final RideInfo? ride = _activeRide;
+    final _CartLine? line = _activeLine;
 
     return GlassPane(
       padding: const EdgeInsets.all(16),
@@ -354,11 +443,11 @@ class _BookingScreenState extends State<BookingScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            ride == null
-                ? 'Choose an open ride from the left'
-                : '${ride.name} · PKR ${ride.price.toStringAsFixed(0)}',
+            _cart.isEmpty
+                ? 'Tap open rides to add multiple bookings'
+                : '${_cart.length} ride${_cart.length == 1 ? '' : 's'} · $_ticketCount tickets',
             style: TextStyle(
-              color: alpha(Colors.white, 0.72),
+              color: AppUi.muted(context),
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -368,8 +457,19 @@ class _BookingScreenState extends State<BookingScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  _ticketSteppers(),
-                  const SizedBox(height: 12),
+                  if (_cart.isNotEmpty) ...<Widget>[
+                    _cartList(),
+                    const SizedBox(height: 12),
+                  ],
+                  if (ride != null && line != null) ...<Widget>[
+                    Text(
+                      'Tickets · ${ride.name}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 8),
+                    _ticketSteppers(),
+                    const SizedBox(height: 12),
+                  ],
                   GlassTextField(
                     controller: _customerController,
                     label: 'Customer Name',
@@ -398,14 +498,6 @@ class _BookingScreenState extends State<BookingScreen> {
                   const SizedBox(height: 14),
                   _paymentSelector(),
                   const SizedBox(height: 16),
-                  if (ride != null) ...<Widget>[
-                    _metaRow(Icons.groups_outlined, 'Capacity ${ride.capacity}'),
-                    _metaRow(
-                      Icons.schedule_outlined,
-                      '${ride.durationMinutes} min · ${ride.category}',
-                    ),
-                    const SizedBox(height: 10),
-                  ],
                   SummaryRow(label: 'Subtotal', value: _subtotal),
                   SummaryRow(label: 'Tax (12%)', value: _tax),
                   if (_discount > 0)
@@ -438,7 +530,7 @@ class _BookingScreenState extends State<BookingScreen> {
           ),
           const SizedBox(height: 10),
           GlassButton(
-            label: _ticketCount == 0
+            label: !_canBook
                 ? 'Complete Booking'
                 : 'Book & Print $_ticketCount',
             icon: Icons.print_outlined,
@@ -450,36 +542,84 @@ class _BookingScreenState extends State<BookingScreen> {
     );
   }
 
-  Widget _metaRow(IconData icon, String label) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        children: <Widget>[
-          Icon(icon, size: 16, color: alpha(Colors.white, 0.7)),
-          const SizedBox(width: 8),
-          Text(label, style: TextStyle(color: alpha(Colors.white, 0.78))),
-        ],
-      ),
+  Widget _cartList() {
+    return Column(
+      children: _cartEntries.map((MapEntry<String, _CartLine> e) {
+        final RideInfo? ride = _rideById(e.key);
+        if (ride == null) return const SizedBox.shrink();
+        final bool active = e.key == _activeRideId;
+        final double lineTotal = _lineSubtotal(ride, e.value);
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: InkWell(
+            onTap: () => setState(() => _activeRideId = e.key),
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                color: active
+                    ? alpha(const Color(0xFF2ED47A), 0.14)
+                    : AppUi.fill(context),
+                border: Border.all(
+                  color: active
+                      ? const Color(0xFF2ED47A)
+                      : AppUi.border(context),
+                ),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          ride.name,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        Text(
+                          '${e.value.ticketCount} tickets · PKR ${lineTotal.toStringAsFixed(0)}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppUi.muted(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Remove',
+                    onPressed: () => _removeRide(e.key),
+                    icon: const Icon(Icons.close, size: 18),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }).toList(),
     );
   }
 
   Widget _ticketSteppers({bool compact = false}) {
+    final _CartLine line = _activeLine ?? const _CartLine();
     return Column(
       children: <Widget>[
         StepperRow(
           label: compact ? 'Adults' : 'Adult Tickets',
-          count: _adultCount,
-          onChanged: (int v) => setState(() => _adultCount = v),
+          count: line.adultCount,
+          onChanged: (int v) => _updateActiveCounts(adult: v),
         ),
         StepperRow(
           label: compact ? 'Children' : 'Child Tickets',
-          count: _childCount,
-          onChanged: (int v) => setState(() => _childCount = v),
+          count: line.childCount,
+          onChanged: (int v) => _updateActiveCounts(child: v),
         ),
         StepperRow(
           label: compact ? 'VIP' : 'VIP Tickets',
-          count: _vipCount,
-          onChanged: (int v) => setState(() => _vipCount = v),
+          count: line.vipCount,
+          onChanged: (int v) => _updateActiveCounts(vip: v),
         ),
       ],
     );
@@ -490,7 +630,7 @@ class _BookingScreenState extends State<BookingScreen> {
     return DropdownButtonFormField<String>(
       value: _timeSlot,
       dropdownColor: isDark ? const Color(0xFF29505A) : const Color(0xFFE8F6F7),
-      decoration: _fieldDecoration('Time Slot'),
+      decoration: _fieldDecoration(context, 'Time Slot'),
       items: _slots
           .map(
             (String slot) => DropdownMenuItem<String>(
@@ -520,11 +660,11 @@ class _BookingScreenState extends State<BookingScreen> {
               borderRadius: BorderRadius.circular(999),
               color: selected
                   ? alpha(const Color(0xFF2ED47A), 0.24)
-                  : alpha(Colors.white, 0.10),
+                  : AppUi.fillStrong(context),
               border: Border.all(
                 color: selected
                     ? const Color(0xFF2ED47A)
-                    : alpha(Colors.white, 0.20),
+                    : AppUi.border(context),
               ),
             ),
             child: Text(
@@ -541,16 +681,42 @@ class _BookingScreenState extends State<BookingScreen> {
   }
 }
 
+class _CartLine {
+  const _CartLine({
+    this.adultCount = 0,
+    this.childCount = 0,
+    this.vipCount = 0,
+  });
+
+  final int adultCount;
+  final int childCount;
+  final int vipCount;
+
+  int get ticketCount => adultCount + childCount + vipCount;
+
+  _CartLine copyWith({int? adultCount, int? childCount, int? vipCount}) {
+    return _CartLine(
+      adultCount: adultCount ?? this.adultCount,
+      childCount: childCount ?? this.childCount,
+      vipCount: vipCount ?? this.vipCount,
+    );
+  }
+}
+
 class _RideTile extends StatelessWidget {
   const _RideTile({
     required this.ride,
     required this.selected,
+    required this.inCart,
+    required this.cartQty,
     required this.enabled,
     required this.onTap,
   });
 
   final RideInfo ride;
   final bool selected;
+  final bool inCart;
+  final int cartQty;
   final bool enabled;
   final VoidCallback? onTap;
 
@@ -574,20 +740,15 @@ class _RideTile extends StatelessWidget {
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            color: alpha(ride.accent, selected ? 0.28 : 0.12),
+            color: alpha(ride.accent, selected || inCart ? 0.28 : 0.12),
             border: Border.all(
               width: selected ? 2 : 1,
-              color: selected ? ride.accent : alpha(Colors.white, 0.22),
+              color: selected
+                  ? ride.accent
+                  : inCart
+                      ? const Color(0xFF2ED47A)
+                      : AppUi.border(context),
             ),
-            boxShadow: selected
-                ? <BoxShadow>[
-                    BoxShadow(
-                      color: alpha(ride.accent, 0.28),
-                      blurRadius: 14,
-                      offset: const Offset(0, 5),
-                    ),
-                  ]
-                : null,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -595,9 +756,11 @@ class _RideTile extends StatelessWidget {
               Row(
                 children: <Widget>[
                   Icon(
-                    selected ? Icons.check_circle : Icons.attractions_outlined,
+                    selected || inCart
+                        ? Icons.check_circle
+                        : Icons.attractions_outlined,
                     size: 18,
-                    color: selected ? ride.accent : null,
+                    color: selected || inCart ? ride.accent : null,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
@@ -611,6 +774,25 @@ class _RideTile extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (cartQty > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        color: const Color(0xFF2ED47A),
+                      ),
+                      child: Text(
+                        '$cartQty',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
                 ],
               ),
               const SizedBox(height: 6),
@@ -620,7 +802,7 @@ class _RideTile extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 11,
-                  color: alpha(Colors.white, 0.72),
+                  color: AppUi.muted(context),
                 ),
               ),
               const Spacer(),
@@ -661,16 +843,16 @@ class _RideTile extends StatelessWidget {
   }
 }
 
-InputDecoration _fieldDecoration(String label) {
+InputDecoration _fieldDecoration(BuildContext context, String label) {
   return InputDecoration(
     labelText: label,
     isDense: true,
     filled: true,
-    fillColor: alpha(Colors.white, 0.08),
+    fillColor: AppUi.fillStrong(context),
     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(color: alpha(Colors.white, 0.18)),
+      borderSide: BorderSide(color: AppUi.border(context)),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),

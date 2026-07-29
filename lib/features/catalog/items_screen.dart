@@ -78,7 +78,7 @@ class _ItemsScreenState extends State<ItemsScreen> {
                       hintText: 'Search items',
                       prefixIcon: const Icon(Icons.search),
                       filled: true,
-                      fillColor: alpha(Colors.white, 0.08),
+                      fillColor: AppUi.fillStrong(context),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
@@ -90,7 +90,7 @@ class _ItemsScreenState extends State<ItemsScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(12),
-                      color: alpha(Colors.white, 0.08),
+                      color: AppUi.fillStrong(context),
                     ),
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<String?>(
@@ -158,7 +158,7 @@ class _ItemsScreenState extends State<ItemsScreen> {
                     ReportTh('Status', end: true, flex: 1),
                   ],
                 ),
-                Divider(height: 16, color: alpha(Colors.white, 0.16)),
+                Divider(height: 16, color: AppUi.border(context)),
                 ...filtered.map((Item i) {
                   final ItemCategory cat =
                       widget.controller.categories.firstWhere(

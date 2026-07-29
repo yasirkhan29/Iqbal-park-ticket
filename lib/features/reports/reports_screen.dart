@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../../core/services/report_export_service.dart';
 import '../../core/utils/formatters.dart';
@@ -303,9 +303,9 @@ class ReportsScreen extends StatelessWidget {
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: alpha(Colors.white, 0.06),
+                  color: AppUi.fill(context),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: alpha(Colors.white, 0.12)),
+                  border: Border.all(color: AppUi.border(context)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -347,9 +347,9 @@ class ReportsScreen extends StatelessWidget {
                     ),
                     Text(
                       '${report.periodLabel} · ${formatDateTime(report.createdAt)}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xB3FFFFFF),
+                        color: AppUi.muted(context),
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -475,9 +475,9 @@ class _TemplateCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: alpha(Colors.white, 0.06),
+          color: AppUi.fill(context),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: alpha(Colors.white, 0.14)),
+          border: Border.all(color: AppUi.border(context)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -489,7 +489,7 @@ class _TemplateCard extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               subtitle,
-              style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12),
+              style: TextStyle(color: AppUi.muted(context), fontSize: 12),
             ),
           ],
         ),

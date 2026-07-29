@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../core/widgets/glass_feedback.dart';
 import '../core/widgets/lan_sync_badge.dart';
 import '../core/widgets/shared_widgets.dart';
 import '../features/booking/booking_screen.dart';
@@ -27,30 +26,39 @@ class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
     required this.controller,
+    required this.onLoggedOut,
   });
 
   final AppController controller;
+
+  /// Parent swaps to LoginScreen. Do not notify ListenableBuilder on logout
+  /// in the same frame — that caused `_elements.contains` assertions.
+  final VoidCallback onLoggedOut;
 
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends State<AppShell> {
-  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _menuVisible = false;
 
   AppController get controller => widget.controller;
 
   Future<void> _handleLogout(BuildContext context) async {
     final bool? outcome = await showLogoutFlow(context, controller);
+    // Cancelled — stay logged in.
     if (outcome == null) return;
-    controller.logout();
-    if (context.mounted) {
-      showGlassSnackBar(
-        context,
-        outcome ? 'Closing recorded. Logged out.' : 'Logged out.',
-      );
-    }
+    if (!mounted) return;
+
+    // Wait until dialog / print routes finish disposing.
+    await WidgetsBinding.instance.endOfFrame;
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+
+    // Clear session without notifying this shell's ListenableBuilder.
+    controller.logout(notify: false);
+    widget.onLoggedOut();
   }
 
   void _toggleMenu() {
@@ -69,84 +77,88 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    return ParkBackground(
-      child: LayoutBuilder(
-        builder: (BuildContext context, BoxConstraints constraints) {
-          final double width = constraints.maxWidth;
-          final bool phone = width < 720;
-          final bool compact = width < 1180;
-          final double menuWidth = (width * (phone ? 0.84 : 0.34)).clamp(
-            280.0,
-            360.0,
-          );
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (BuildContext context, Widget? _) {
+        return ParkBackground(
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final double width = constraints.maxWidth;
+              final bool phone = width < 720;
+              final bool compact = width < 1180;
+              final double menuWidth = (width * (phone ? 0.84 : 0.34)).clamp(
+                280.0,
+                360.0,
+              );
 
-          return Scaffold(
-            key: _scaffoldKey,
-            backgroundColor: Colors.transparent,
-            body: SafeArea(
-              child: Padding(
-                padding: EdgeInsets.all(phone ? 8 : 12),
-                child: Stack(
-                  children: <Widget>[
-                    Positioned.fill(
-                      child: Padding(
-                        padding: EdgeInsets.only(top: phone ? 54 : 60),
-                        child: _buildContent(compact: compact),
-                      ),
-                    ),
-                    if (_menuVisible)
-                      Positioned.fill(
-                        child: GestureDetector(
-                          onTap: _closeMenu,
-                          child: Container(
-                            color: Colors.black.withValues(alpha: 0.18),
+              return Scaffold(
+                backgroundColor: Colors.transparent,
+                body: SafeArea(
+                  child: Padding(
+                    padding: EdgeInsets.all(phone ? 8 : 12),
+                    child: Stack(
+                      children: <Widget>[
+                        Positioned.fill(
+                          child: Padding(
+                            padding: EdgeInsets.only(top: phone ? 54 : 60),
+                            child: _buildContent(compact: compact),
                           ),
                         ),
-                      ),
-                    AnimatedPositioned(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      left: _menuVisible ? 0 : -menuWidth - 24,
-                      top: 0,
-                      bottom: 0,
-                      child: SizedBox(
-                        width: menuWidth,
-                        child: AppSideMenuPanel(
-                          current: controller.section,
-                          operatorName: controller.operatorName,
-                          branchName: controller.currentBranch.name,
-                          isDarkMode: controller.isDarkMode,
-                          onChanged: _selectSection,
-                          onLogout: () {
-                            _closeMenu();
-                            _handleLogout(context);
-                          },
-                          onToggleTheme: controller.toggleThemeMode,
-                          onClose: _closeMenu,
+                        if (_menuVisible)
+                          Positioned.fill(
+                            child: GestureDetector(
+                              onTap: _closeMenu,
+                              child: Container(
+                                color: Colors.black.withValues(alpha: 0.18),
+                              ),
+                            ),
+                          ),
+                        AnimatedPositioned(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          left: _menuVisible ? 0 : -menuWidth - 24,
+                          top: 0,
+                          bottom: 0,
+                          child: SizedBox(
+                            width: menuWidth,
+                            child: AppSideMenuPanel(
+                              current: controller.section,
+                              operatorName: controller.operatorName,
+                              branchName: controller.currentBranch.name,
+                              isDarkMode: controller.isDarkMode,
+                              onChanged: _selectSection,
+                              onLogout: () {
+                                _closeMenu();
+                                _handleLogout(context);
+                              },
+                              onToggleTheme: controller.toggleThemeMode,
+                              onClose: _closeMenu,
+                            ),
+                          ),
                         ),
-                      ),
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          child: _MenuToggleButton(
+                            visible: _menuVisible,
+                            onPressed: _toggleMenu,
+                            phone: phone,
+                          ),
+                        ),
+                        const Positioned(
+                          top: 0,
+                          right: 0,
+                          child: LanSyncBadge(),
+                        ),
+                      ],
                     ),
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      child: _MenuToggleButton(
-                        visible: _menuVisible,
-                        onPressed: _toggleMenu,
-                        phone: phone,
-                      ),
-                    ),
-                    Positioned(
-                      top: 0,
-                      right: 0,
-                      child: LanSyncBadge(),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-          );
-        },
-      ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 
@@ -205,26 +217,21 @@ class _MenuToggleButton extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onPressed,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(10),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
+          duration: const Duration(milliseconds: 160),
           width: phone ? 44 : 48,
           height: phone ? 44 : 48,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            color: alpha(Colors.white, visible ? 0.24 : 0.18),
-            border: Border.all(color: alpha(Colors.white, 0.36)),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: alpha(const Color(0xFF194A44), 0.14),
-                blurRadius: 20,
-                offset: const Offset(0, 10),
-              ),
-            ],
+            borderRadius: BorderRadius.circular(10),
+            color: AppUi.surface(context),
+            border: Border.all(
+              color: visible ? AppUi.accent : AppUi.border(context),
+            ),
           ),
           child: Icon(
             visible ? Icons.close_rounded : Icons.menu_rounded,
-            color: Colors.white,
+            color: AppUi.ink(context),
           ),
         ),
       ),

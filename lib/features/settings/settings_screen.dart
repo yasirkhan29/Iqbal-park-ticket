@@ -87,7 +87,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     decoration: InputDecoration(
                       labelText: 'Paper Width',
                       filled: true,
-                      fillColor: alpha(Colors.white, 0.08),
+                      fillColor: AppUi.fillStrong(context),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -116,7 +116,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       labelText: 'POS base URL',
                       hintText: 'https://poshotel.softpitch.net',
                       filled: true,
-                      fillColor: alpha(Colors.white, 0.08),
+                      fillColor: AppUi.fillStrong(context),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -230,7 +230,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const ReportSectionTitle(
             title: 'LAN Role — Client / Server',
             subtitle:
-                'Communicate by computer name (not IP). IPs can change; hostnames stay stable.',
+                'Communicate by computer name (not IP). IPs can change; hostnames stay stable. '
+                'Contingency: set the counter with the Bluetooth printer as LAN Server so other '
+                'PCs keep working when the main network/API is down.',
           ),
           const SizedBox(height: 12),
           SegmentedButton<LanRole>(
@@ -287,7 +289,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               lan.statusMessage ?? lan.status.name,
               style: TextStyle(
                 fontWeight: FontWeight.w600,
-                color: alpha(Colors.white, 0.92),
+                color: AppUi.ink(context),
               ),
             ),
           ),
@@ -308,19 +310,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
       children: <Widget>[
         Text(
           'This PC is the LAN server. Put this computer name on client machines:',
-          style: TextStyle(color: alpha(Colors.white, 0.75), fontSize: 13),
+          style: TextStyle(color: AppUi.muted(context), fontSize: 13),
         ),
         const SizedBox(height: 10),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
-            color: alpha(Colors.white, 0.08),
-            border: Border.all(color: alpha(Colors.white, 0.22)),
+            color: AppUi.fillStrong(context),
+            border: Border.all(color: AppUi.border(context)),
           ),
           child: Row(
             children: <Widget>[
-              const Icon(Icons.computer_rounded, color: Colors.white),
+              Icon(Icons.computer_rounded, color: AppUi.ink(context)),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -339,7 +341,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       'Port ${LanConstants.httpPort}  ·  ${lan.serverShareHint}',
                       style: TextStyle(
                         fontSize: 12,
-                        color: alpha(Colors.white, 0.65),
+                        color: AppUi.muted(context),
                       ),
                     ),
                   ],
@@ -365,7 +367,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 8),
         Text(
           'Clients discover this name automatically on the LAN. Windows firewall must allow ports ${LanConstants.httpPort} (TCP) and ${LanConstants.discoveryPort} (UDP).',
-          style: TextStyle(fontSize: 11, color: alpha(Colors.white, 0.55)),
+          style: TextStyle(fontSize: 11, color: AppUi.muted(context)),
         ),
       ],
     );
@@ -380,7 +382,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Expanded(
               child: Text(
                 'Scan the LAN for ParkPass servers (by computer name).',
-                style: TextStyle(color: alpha(Colors.white, 0.75), fontSize: 13),
+                style: TextStyle(color: AppUi.muted(context), fontSize: 13),
               ),
             ),
             FilledButton.icon(
@@ -398,7 +400,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         if (lan.discovered.isEmpty)
           Text(
             'No servers listed yet. Start one PC as Server, then tap Scan LAN.',
-            style: TextStyle(fontSize: 12, color: alpha(Colors.white, 0.55)),
+            style: TextStyle(fontSize: 12, color: AppUi.muted(context)),
           )
         else
           ...lan.discovered.map((DiscoveredServer s) => _serverTile(lan, s)),
@@ -440,7 +442,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   s.displayName,
                   style: TextStyle(
                     fontSize: 12,
-                    color: alpha(Colors.white, 0.65),
+                    color: AppUi.muted(context),
                   ),
                 ),
               ],
@@ -466,8 +468,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
-        color: alpha(Colors.white, selected ? 0.14 : 0.06),
-        border: Border.all(color: alpha(Colors.white, selected ? 0.4 : 0.16)),
+        color: selected
+            ? alpha(const Color(0xFF45D483), 0.14)
+            : AppUi.fill(context),
+        border: Border.all(
+          color: selected
+              ? alpha(const Color(0xFF45D483), 0.4)
+              : AppUi.border(context),
+        ),
       ),
       child: ListTile(
         leading: const Icon(Icons.dns_outlined),
@@ -495,7 +503,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       height: 84,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
-        color: alpha(Colors.white, 0.08),
+        color: AppUi.fillStrong(context),
       ),
       child: const Icon(Icons.storefront_outlined, size: 34),
     );
@@ -507,7 +515,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
-        color: alpha(Colors.white, 0.06),
+        color: AppUi.fill(context),
       ),
       child: Row(
         children: <Widget>[
@@ -515,9 +523,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             width: 100,
             child: Text(
               k,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: Color(0xB3FFFFFF),
+                color: AppUi.muted(context),
                 fontWeight: FontWeight.w600,
               ),
             ),

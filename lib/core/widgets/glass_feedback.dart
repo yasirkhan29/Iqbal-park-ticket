@@ -19,15 +19,14 @@ void _dismissGlassSnack() {
   } catch (_) {}
 }
 
-/// Floating liquid-glass snackbar shown at the **top** of the screen.
+/// Minimal snackbar shown at the **top** of the screen.
 void showGlassSnackBar(
   BuildContext context,
   String message, {
   bool error = false,
   Duration duration = const Duration(seconds: 3),
 }) {
-  final Color accent =
-      error ? const Color(0xFFFF6B6B) : const Color(0xFF2ED47A);
+  final Color accent = error ? AppUi.danger : AppUi.accent;
   final IconData icon =
       error ? Icons.error_outline : Icons.check_circle_outline;
 
@@ -55,13 +54,13 @@ void showGlassSnackBar(
                   constraints: const BoxConstraints(maxWidth: 520),
                   child: TweenAnimationBuilder<double>(
                     tween: Tween<double>(begin: 0, end: 1),
-                    duration: const Duration(milliseconds: 220),
+                    duration: const Duration(milliseconds: 200),
                     curve: Curves.easeOutCubic,
                     builder: (BuildContext context, double t, Widget? child) {
                       return Opacity(
                         opacity: t,
                         child: Transform.translate(
-                          offset: Offset(0, (1 - t) * -12),
+                          offset: Offset(0, (1 - t) * -10),
                           child: child,
                         ),
                       );
@@ -69,7 +68,7 @@ void showGlassSnackBar(
                     child: GlassPane(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
-                        vertical: 14,
+                        vertical: 12,
                       ),
                       child: Row(
                         children: <Widget>[
@@ -77,8 +76,8 @@ void showGlassSnackBar(
                             width: 34,
                             height: 34,
                             decoration: BoxDecoration(
-                              color: alpha(accent, 0.18),
-                              borderRadius: BorderRadius.circular(10),
+                              color: alpha(accent, 0.12),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                             child: Icon(icon, color: accent, size: 18),
                           ),
@@ -86,10 +85,10 @@ void showGlassSnackBar(
                           Expanded(
                             child: Text(
                               message,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
-                                color: Colors.white,
+                                color: AppUi.ink(ctx),
                               ),
                             ),
                           ),
@@ -99,7 +98,7 @@ void showGlassSnackBar(
                             icon: Icon(
                               Icons.close,
                               size: 18,
-                              color: alpha(Colors.white, 0.75),
+                              color: AppUi.muted(ctx),
                             ),
                           ),
                         ],
@@ -120,7 +119,7 @@ void showGlassSnackBar(
   _activeGlassSnackTimer = Timer(duration, _dismissGlassSnack);
 }
 
-/// Liquid-glass confirm / alert dialog.
+/// Minimal confirm / alert dialog.
 Future<bool?> showGlassConfirmDialog(
   BuildContext context, {
   required String title,
@@ -130,12 +129,11 @@ Future<bool?> showGlassConfirmDialog(
   bool destructive = false,
   IconData icon = Icons.help_outline,
 }) {
-  final Color accent =
-      destructive ? const Color(0xFFFF6B6B) : const Color(0xFF2ED47A);
+  final Color accent = destructive ? AppUi.danger : AppUi.accent;
 
   return showDialog<bool>(
     context: context,
-    barrierColor: alpha(Colors.black, 0.45),
+    barrierColor: alpha(Colors.black, 0.40),
     builder: (BuildContext ctx) {
       return Dialog(
         backgroundColor: Colors.transparent,
@@ -154,8 +152,8 @@ Future<bool?> showGlassConfirmDialog(
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: alpha(accent, 0.16),
-                        borderRadius: BorderRadius.circular(12),
+                        color: alpha(accent, 0.12),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Icon(icon, color: accent),
                     ),
@@ -163,10 +161,10 @@ Future<bool?> showGlassConfirmDialog(
                     Expanded(
                       child: Text(
                         title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          color: AppUi.ink(ctx),
                         ),
                       ),
                     ),
@@ -178,7 +176,7 @@ Future<bool?> showGlassConfirmDialog(
                   style: TextStyle(
                     fontSize: 14,
                     height: 1.4,
-                    color: alpha(Colors.white, 0.82),
+                    color: AppUi.muted(ctx),
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -214,7 +212,7 @@ Future<bool?> showGlassConfirmDialog(
   );
 }
 
-/// Generic liquid-glass dialog shell for custom content.
+/// Generic dialog shell for custom content.
 Future<T?> showGlassDialog<T>({
   required BuildContext context,
   required Widget Function(BuildContext dialogContext) builder,
@@ -223,7 +221,7 @@ Future<T?> showGlassDialog<T>({
   return showDialog<T>(
     context: context,
     barrierDismissible: barrierDismissible,
-    barrierColor: alpha(Colors.black, 0.45),
+    barrierColor: alpha(Colors.black, 0.40),
     builder: (BuildContext dialogContext) {
       return Dialog(
         backgroundColor: Colors.transparent,
@@ -234,7 +232,7 @@ Future<T?> showGlassDialog<T>({
   );
 }
 
-/// Multi-action liquid-glass dialog (e.g. logout / checkout choice).
+/// Multi-action dialog (e.g. logout / checkout choice).
 Future<T?> showGlassActionDialog<T>({
   required BuildContext context,
   required String title,
@@ -244,7 +242,7 @@ Future<T?> showGlassActionDialog<T>({
 }) {
   return showDialog<T>(
     context: context,
-    barrierColor: alpha(Colors.black, 0.45),
+    barrierColor: alpha(Colors.black, 0.40),
     builder: (BuildContext ctx) {
       return Dialog(
         backgroundColor: Colors.transparent,
@@ -263,19 +261,19 @@ Future<T?> showGlassActionDialog<T>({
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: alpha(const Color(0xFF2ED47A), 0.16),
-                        borderRadius: BorderRadius.circular(12),
+                        color: alpha(AppUi.accent, 0.12),
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Icon(icon, color: const Color(0xFF2ED47A)),
+                      child: Icon(icon, color: AppUi.accent),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          color: AppUi.ink(ctx),
                         ),
                       ),
                     ),
@@ -287,7 +285,7 @@ Future<T?> showGlassActionDialog<T>({
                   style: TextStyle(
                     fontSize: 14,
                     height: 1.4,
-                    color: alpha(Colors.white, 0.82),
+                    color: AppUi.muted(ctx),
                   ),
                 ),
                 const SizedBox(height: 20),

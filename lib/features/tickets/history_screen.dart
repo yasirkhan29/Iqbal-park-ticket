@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/shared_widgets.dart';
 import '../../models/app_enums.dart';
@@ -77,8 +76,10 @@ class HistoryScreen extends StatelessWidget {
                     ReportTh('Amount', end: true, flex: 2),
                   ],
                 ),
-                Divider(height: 16, color: alpha(Colors.white, 0.16)),
-                ...bookings.map(_ledgerRow),
+                Divider(height: 16, color: AppUi.border(context)),
+                ...bookings.map(
+                  (BookingRecord booking) => _ledgerRow(context, booking),
+                ),
               ],
             ],
           ),
@@ -87,14 +88,14 @@ class HistoryScreen extends StatelessWidget {
           ...bookings.map(
             (BookingRecord booking) => Padding(
               padding: const EdgeInsets.only(bottom: 0),
-              child: _bookingDetail(booking),
+              child: _bookingDetail(context, booking),
             ),
           ),
       ],
     );
   }
 
-  Widget _ledgerRow(BookingRecord booking) {
+  Widget _ledgerRow(BuildContext context, BookingRecord booking) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -110,7 +111,7 @@ class HistoryScreen extends StatelessWidget {
                 ),
                 Text(
                   '${booking.customerName} · ${formatDateTime(booking.createdAt)}',
-                  style: const TextStyle(fontSize: 12, color: Color(0xB3FFFFFF)),
+                  style: TextStyle(fontSize: 12, color: AppUi.muted(context)),
                 ),
               ],
             ),
@@ -130,7 +131,7 @@ class HistoryScreen extends StatelessWidget {
     );
   }
 
-  Widget _bookingDetail(BookingRecord booking) {
+  Widget _bookingDetail(BuildContext context, BookingRecord booking) {
     return ReportCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
@@ -152,9 +153,9 @@ class HistoryScreen extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       '${booking.rideName} · ${formatShortDate(booking.date)} · ${booking.timeSlot}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xB3FFFFFF),
+                        color: AppUi.muted(context),
                       ),
                     ),
                   ],
@@ -198,9 +199,9 @@ class HistoryScreen extends StatelessWidget {
                 width: 220,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: alpha(Colors.white, 0.06),
+                  color: AppUi.fill(context),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: alpha(Colors.white, 0.12)),
+                  border: Border.all(color: AppUi.border(context)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -212,9 +213,9 @@ class HistoryScreen extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       '${ticket.kind.label} · Visitor ${ticket.visitorNumber}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xB3FFFFFF),
+                        color: AppUi.muted(context),
                       ),
                     ),
                     Text('PKR ${ticket.price.toStringAsFixed(0)}'),

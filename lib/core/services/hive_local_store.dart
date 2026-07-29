@@ -3,6 +3,7 @@ import 'package:hive/hive.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../models/booking_record.dart';
+import '../../models/branch.dart';
 import '../../models/closing_session.dart';
 import '../../models/food_menu_item.dart';
 import '../../models/order_record.dart';
@@ -31,6 +32,33 @@ class HiveLocalStore {
   Box<dynamic> get _settings => HiveDatabase.box(HiveBoxes.settings);
   Box<dynamic> get _outbox => HiveDatabase.box(HiveBoxes.syncOutbox);
   Box<dynamic> get _meta => HiveDatabase.box(HiveBoxes.meta);
+  Box<dynamic> get _branches => HiveDatabase.box(HiveBoxes.branches);
+
+  // --- Branches -----------------------------------------------------------
+
+  List<Branch> loadBranches() {
+    final List<Branch> result = <Branch>[];
+    for (final dynamic value in _branches.values) {
+      if (value is! Map) continue;
+      try {
+        result.add(Branch.fromJson(Map<String, dynamic>.from(value)));
+      } catch (error) {
+        debugPrint('HiveLocalStore.loadBranches skip: $error');
+      }
+    }
+    result.sort(
+      (Branch a, Branch b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
+    return result;
+  }
+
+  Future<void> saveBranch(Branch branch) async {
+    await _branches.put(branch.id, branch.toJson());
+  }
+
+  Future<void> deleteBranch(String branchId) async {
+    await _branches.delete(branchId);
+  }
 
   // --- Orders -------------------------------------------------------------
 

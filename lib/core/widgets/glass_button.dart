@@ -1,21 +1,19 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 import 'shared_widgets.dart';
 
 enum GlassButtonTone {
-  /// Green frosted primary — matches the login SIGN IN button.
+  /// Solid primary — matches the login SIGN IN button.
   primary,
 
-  /// Neutral white glass — cancel / secondary actions.
+  /// Neutral outlined — cancel / secondary actions.
   secondary,
 
-  /// Red frosted — destructive confirms.
+  /// Red solid — destructive confirms.
   danger,
 }
 
-/// Liquid-glass action button used across the app.
+/// Minimal flat action button used across the app.
 class GlassButton extends StatefulWidget {
   const GlassButton({
     super.key,
@@ -59,62 +57,90 @@ class _GlassButtonState extends State<GlassButton> {
   bool _hovered = false;
   bool _pressed = false;
 
-  Color get _accent {
+  bool get _enabled => widget.onPressed != null && !widget.loading;
+
+  Color get _fill {
     return switch (widget.tone) {
-      GlassButtonTone.primary => const Color(0xFF2ED47A),
-      GlassButtonTone.secondary => Colors.white,
-      GlassButtonTone.danger => const Color(0xFFFF6B6B),
+      GlassButtonTone.primary => AppUi.accent,
+      GlassButtonTone.secondary => Colors.transparent,
+      GlassButtonTone.danger => AppUi.danger,
     };
   }
 
-  bool get _enabled => widget.onPressed != null && !widget.loading;
+  Color get _hoverFill {
+    return switch (widget.tone) {
+      GlassButtonTone.primary => const Color(0xFF127A59),
+      GlassButtonTone.secondary => AppUi.fill(context),
+      GlassButtonTone.danger => const Color(0xFFC93D42),
+    };
+  }
+
+  Color get _labelColor {
+    return switch (widget.tone) {
+      GlassButtonTone.secondary => AppUi.ink(context),
+      _ => Colors.white,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
-    final Color accent = _accent;
     final bool active = _hovered && _enabled;
     final double h = widget.height ?? (widget.compact ? 40 : 48);
-    final double radius = widget.compact ? 12 : 16;
+    final double radius = widget.compact ? 8 : 10;
+    final bool isSecondary = widget.tone == GlassButtonTone.secondary;
 
     Widget content = AnimatedSwitcher(
-      duration: const Duration(milliseconds: 180),
+      duration: const Duration(milliseconds: 160),
       child: widget.loading
           ? SizedBox(
               key: const ValueKey<String>('loading'),
               width: 20,
               height: 20,
               child: CircularProgressIndicator(
-                strokeWidth: 2.4,
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  widget.tone == GlassButtonTone.secondary
-                      ? Colors.white
-                      : Colors.white,
-                ),
+                strokeWidth: 2.2,
+                valueColor: AlwaysStoppedAnimation<Color>(_labelColor),
               ),
             )
           : Row(
               key: ValueKey<String>('label-${widget.label}'),
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
                 if (widget.icon != null) ...<Widget>[
-                  Icon(widget.icon,
-                      size: widget.compact ? 16 : 18, color: Colors.white),
+                  Icon(
+                    widget.icon,
+                    size: widget.compact ? 16 : 18,
+                    color: _labelColor,
+                  ),
                   SizedBox(width: widget.compact ? 6 : 8),
                 ],
-                Flexible(
-                  child: Text(
+                if (widget.expand)
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: widget.compact ? 0.2 : 0.6,
+                        fontSize: widget.compact ? 13 : 14,
+                        color: _labelColor,
+                      ),
+                    ),
+                  )
+                else
+                  Text(
                     widget.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: widget.compact ? 0.4 : 1.1,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: widget.compact ? 0.2 : 0.6,
                       fontSize: widget.compact ? 13 : 14,
-                      color: Colors.white,
+                      color: _labelColor,
                     ),
                   ),
-                ),
               ],
             ),
     );
@@ -138,71 +164,26 @@ class _GlassButtonState extends State<GlassButton> {
             : null,
         child: AnimatedScale(
           scale: _pressed ? 0.98 : 1,
-          duration: const Duration(milliseconds: 120),
+          duration: const Duration(milliseconds: 100),
           child: Opacity(
             opacity: widget.onPressed == null ? 0.45 : 1,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(radius),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  height: h,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: widget.compact ? 12 : 16,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(radius),
-                    border: Border.all(
-                      color: alpha(accent, active ? 0.78 : 0.50),
-                      width: 1.4,
-                    ),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: <Color>[
-                        alpha(accent, active ? 0.60 : 0.42),
-                        alpha(Colors.white, 0.20),
-                        alpha(accent, active ? 0.40 : 0.26),
-                      ],
-                    ),
-                    boxShadow: <BoxShadow>[
-                      BoxShadow(
-                        color: alpha(accent, active ? 0.36 : 0.18),
-                        blurRadius: active ? 24 : 16,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: <Widget>[
-                      Positioned(
-                        top: 0,
-                        left: 12,
-                        right: 12,
-                        height: 14,
-                        child: IgnorePointer(
-                          child: Container(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(radius),
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: <Color>[
-                                  alpha(Colors.white, 0.38),
-                                  alpha(Colors.white, 0),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      content,
-                    ],
-                  ),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              height: h,
+              padding: EdgeInsets.symmetric(
+                horizontal: widget.compact ? 12 : 16,
+              ),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(radius),
+                color: active ? _hoverFill : _fill,
+                border: Border.all(
+                  color: isSecondary
+                      ? AppUi.border(context)
+                      : (active ? _hoverFill : _fill),
                 ),
               ),
+              child: content,
             ),
           ),
         ),

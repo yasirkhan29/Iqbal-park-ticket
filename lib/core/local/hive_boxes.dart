@@ -10,4 +10,5 @@ abstract final class HiveBoxes {
   static const String settings = 'settings_cache';
   static const String syncOutbox = 'sync_outbox';
   static const String meta = 'meta';
+  static const String branches = 'branches';
 }

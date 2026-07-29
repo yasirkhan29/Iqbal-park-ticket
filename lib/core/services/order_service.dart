@@ -3,28 +3,37 @@ import '../../models/item.dart';
 import '../../models/order_line.dart';
 import '../../models/order_record.dart';
 import '../../models/ticket_record.dart';
+import '../../providers/app_controller.dart';
 
 /// Builds an [OrderRecord] with one ticket per unit sold (item x quantity).
 class OrderService {
   OrderRecord createOrder({
     required int orderSeed,
-    required int ticketSeed,
     required String branchId,
+    required String branchName,
     required String userId,
     required String userName,
     required PaymentMethod paymentMethod,
     required Map<String, int> quantities,
     required List<Item> catalog,
+    required List<AllocatedTicketNumber> allocatedTickets,
   }) {
     final DateTime now = DateTime.now();
     final List<OrderLine> lines = <OrderLine>[];
     final List<TicketRecord> tickets = <TicketRecord>[];
-    int runningTicket = ticketSeed;
+    int ticketCursor = 0;
 
-    for (final MapEntry<String, int> entry in quantities.entries) {
-      if (entry.value <= 0) {
-        continue;
-      }
+    // Catalog order so ticket sequence follows menu order.
+    final List<MapEntry<String, int>> ordered = quantities.entries
+        .where((MapEntry<String, int> e) => e.value > 0)
+        .toList()
+      ..sort((MapEntry<String, int> a, MapEntry<String, int> b) {
+        final int ia = catalog.indexWhere((Item i) => i.id == a.key);
+        final int ib = catalog.indexWhere((Item i) => i.id == b.key);
+        return ia.compareTo(ib);
+      });
+
+    for (final MapEntry<String, int> entry in ordered) {
       final Item item = catalog.firstWhere((Item i) => i.id == entry.key);
       lines.add(
         OrderLine(
@@ -36,9 +45,11 @@ class OrderService {
         ),
       );
       for (int i = 0; i < entry.value; i++) {
+        final AllocatedTicketNumber allocated = allocatedTickets[ticketCursor];
+        ticketCursor++;
         tickets.add(
           TicketRecord(
-            ticketId: 'PP-$runningTicket',
+            ticketId: allocated.ticketId,
             rideName: item.name,
             visitorNumber: tickets.length + 1,
             kind: TicketKind.adult,
@@ -46,9 +57,10 @@ class OrderService {
             timeSlot: _timeSlot(now),
             price: item.price,
             status: TicketStatus.valid,
+            branchId: branchId,
+            sequenceNo: allocated.sequenceNo,
           ),
         );
-        runningTicket++;
       }
     }
 
@@ -60,6 +72,7 @@ class OrderService {
     return OrderRecord(
       orderId: 'OR-$orderSeed',
       branchId: branchId,
+      branchName: branchName,
       userId: userId,
       userName: userName,
       createdAt: now,

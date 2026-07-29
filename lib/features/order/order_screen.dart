@@ -34,6 +34,10 @@ class _OrderScreenState extends State<OrderScreen> {
   String _searchQuery = '';
   String? _categoryFilter;
   String? _lastSavedSummary;
+  bool _showTickets = true;
+
+  /// Quick Order: only one order may sit in the print queue at a time.
+  bool _printQueueBusy = false;
 
   @override
   void initState() {
@@ -52,6 +56,7 @@ class _OrderScreenState extends State<OrderScreen> {
 
   List<FoodMenuItem> _filteredItems(FoodOrderProvider provider) {
     return provider.items.where((FoodMenuItem item) {
+      if (item.isTicket != _showTickets) return false;
       if (_categoryFilter != null && item.categoryId != _categoryFilter) {
         return false;
       }
@@ -119,7 +124,7 @@ class _OrderScreenState extends State<OrderScreen> {
   }
 
   Future<void> _saveOrder(FoodOrderProvider provider) async {
-    if (_selected.isEmpty || provider.isSaving) return;
+    if (_selected.isEmpty || provider.isSaving || _printQueueBusy) return;
 
     final String? currentUserId = widget.controller.currentUser?.id;
     final int? userId = int.tryParse(currentUserId ?? '');
@@ -133,6 +138,8 @@ class _OrderScreenState extends State<OrderScreen> {
     }
 
     final DateTime now = DateTime.now();
+    // Snapshot cart in MENU order before clearing / async work.
+    final List<_SelectedFoodLine> cartLines = _linesInMenuOrder(provider);
     final Map<String, dynamic> payload = <String, dynamic>{
       'orders': <Map<String, dynamic>>[
         <String, dynamic>{
@@ -142,7 +149,7 @@ class _OrderScreenState extends State<OrderScreen> {
           'user_by': userId,
           'total_amount': _total,
           'paid_amount': _total,
-          'sub': _selected.values
+          'sub': cartLines
               .map(
                 (_SelectedFoodLine line) => <String, dynamic>{
                   'product_id': int.tryParse(line.item.id) ?? 0,
@@ -156,6 +163,8 @@ class _OrderScreenState extends State<OrderScreen> {
       ],
     };
 
+    setState(() => _printQueueBusy = true);
+
     try {
       // Offline-first: Hive local order always; server when LAN available.
       final FoodOrderSaveResult result = await provider.saveOrder(payload);
@@ -167,6 +176,7 @@ class _OrderScreenState extends State<OrderScreen> {
         savedOrder: first,
         createdAt: now,
         offlineId: result.localOrderId,
+        lines: cartLines,
       );
       widget.controller.addPlacedOrder(localOrder);
 
@@ -181,18 +191,24 @@ class _OrderScreenState extends State<OrderScreen> {
             'Order ${first.saleInvoice} saved. Token ${first.tokenNo}.';
       }
 
-      setState(() {
-        _selected.clear();
-        _lastSavedSummary = summary;
-      });
-
+      // Keep cart until print finishes — then clear (single-order queue).
+      setState(() => _lastSavedSummary = summary);
       showGlassSnackBar(context, summary);
+
       await showDialog<void>(
         context: context,
+        barrierDismissible: false,
         builder: (BuildContext dialogContext) => PrintDialog(order: localOrder),
       );
+
+      if (!mounted) return;
+      setState(() {
+        _selected.clear();
+        _printQueueBusy = false;
+      });
     } catch (error) {
       if (!mounted) return;
+      setState(() => _printQueueBusy = false);
       showGlassSnackBar(
         context,
         _readableError(error),
@@ -200,6 +216,24 @@ class _OrderScreenState extends State<OrderScreen> {
         duration: const Duration(seconds: 5),
       );
     }
+  }
+
+  /// Cart lines sorted by live menu / category sequence (not tap order).
+  List<_SelectedFoodLine> _linesInMenuOrder(FoodOrderProvider provider) {
+    final List<FoodMenuItem> menu = provider.items;
+    final List<_SelectedFoodLine> lines = _selected.values.toList()
+      ..sort((_SelectedFoodLine a, _SelectedFoodLine b) {
+        final int ia = menu.indexWhere((FoodMenuItem m) => m.id == a.item.id);
+        final int ib = menu.indexWhere((FoodMenuItem m) => m.id == b.item.id);
+        if (ia >= 0 && ib >= 0 && ia != ib) return ia.compareTo(ib);
+        final int ca = provider.categories
+            .indexWhere((ItemCategory c) => c.id == a.item.categoryId);
+        final int cb = provider.categories
+            .indexWhere((ItemCategory c) => c.id == b.item.categoryId);
+        if (ca != cb) return ca.compareTo(cb);
+        return a.item.title.compareTo(b.item.title);
+      });
+    return lines;
   }
 
   String _readableError(Object error) {
@@ -225,6 +259,7 @@ class _OrderScreenState extends State<OrderScreen> {
   OrderRecord _buildLocalOrder({
     required RemoteSavedOrder? savedOrder,
     required DateTime createdAt,
+    required List<_SelectedFoodLine> lines,
     String? offlineId,
   }) {
     final String orderId = savedOrder != null
@@ -232,12 +267,45 @@ class _OrderScreenState extends State<OrderScreen> {
         : (offlineId != null && offlineId.isNotEmpty
             ? 'OFF-$offlineId'
             : _buildOrderId(null, createdAt));
-    final List<_SelectedFoodLine> lines = _selected.values.toList();
-    int ticketIndex = 1;
+
+    final int ticketCount = lines.fold<int>(
+      0,
+      (int sum, _SelectedFoodLine line) => sum + line.quantity,
+    );
+    final String branchId = widget.controller.currentBranchId;
+    final List<AllocatedTicketNumber> numbers =
+        widget.controller.allocateBranchTicketNumbers(
+      branchId: branchId,
+      count: ticketCount,
+    );
+
+    int ticketCursor = 0;
+    final List<TicketRecord> tickets = <TicketRecord>[];
+    for (final _SelectedFoodLine line in lines) {
+      for (int i = 0; i < line.quantity; i++) {
+        final AllocatedTicketNumber allocated = numbers[ticketCursor];
+        ticketCursor++;
+        tickets.add(
+          TicketRecord(
+            ticketId: allocated.ticketId,
+            rideName: '${line.item.title} (${line.variant.title})',
+            visitorNumber: tickets.length + 1,
+            kind: TicketKind.adult,
+            date: createdAt,
+            timeSlot: _formatTime(createdAt),
+            price: line.variant.price,
+            status: TicketStatus.valid,
+            branchId: branchId,
+            sequenceNo: allocated.sequenceNo,
+          ),
+        );
+      }
+    }
 
     return OrderRecord(
       orderId: orderId,
-      branchId: widget.controller.currentBranchId,
+      branchId: branchId,
+      branchName: widget.controller.currentBranch.name,
       userId: widget.controller.currentUser?.id ?? '',
       userName: widget.controller.operatorName,
       createdAt: createdAt,
@@ -253,21 +321,11 @@ class _OrderScreenState extends State<OrderScreen> {
             ),
           )
           .toList(),
-      tickets: <TicketRecord>[
-        for (final _SelectedFoodLine line in lines)
-          for (int count = 0; count < line.quantity; count++)
-            TicketRecord(
-              ticketId: '$orderId-${ticketIndex++}',
-              rideName: '${line.item.title} (${line.variant.title})',
-              visitorNumber: ticketIndex - 1,
-              kind: TicketKind.adult,
-              date: createdAt,
-              timeSlot: _formatTime(createdAt),
-              price: line.variant.price,
-              status: TicketStatus.valid,
-            ),
-      ],
-      total: _total,
+      tickets: tickets,
+      total: lines.fold<double>(
+        0,
+        (double sum, _SelectedFoodLine line) => sum + line.lineTotal,
+      ),
     );
   }
 
@@ -336,11 +394,24 @@ class _OrderScreenState extends State<OrderScreen> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  const Icon(Icons.restaurant_menu, size: 22),
+                  _tabButton(
+                    label: 'Ticket Booking',
+                    icon: Icons.confirmation_number_outlined,
+                    selected: _showTickets,
+                    onTap: () => setState(() {
+                      _showTickets = true;
+                      _categoryFilter = null;
+                    }),
+                  ),
                   const SizedBox(width: 8),
-                  const Text(
-                    'Order',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                  _tabButton(
+                    label: 'Food POS',
+                    icon: Icons.restaurant_menu,
+                    selected: !_showTickets,
+                    onTap: () => setState(() {
+                      _showTickets = false;
+                      _categoryFilter = null;
+                    }),
                   ),
                   const SizedBox(width: 10),
                   Container(
@@ -353,7 +424,7 @@ class _OrderScreenState extends State<OrderScreen> {
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      '${provider.items.length} items',
+                      '${items.length} items',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -443,14 +514,14 @@ class _OrderScreenState extends State<OrderScreen> {
           Icon(
             Icons.fastfood_outlined,
             size: 34,
-            color: alpha(Colors.white, 0.75),
+            color: AppUi.muted(context),
           ),
           const SizedBox(height: 10),
           Text(
             message,
             style: TextStyle(
               fontWeight: FontWeight.w700,
-              color: alpha(Colors.white, 0.86),
+              color: AppUi.ink(context),
             ),
           ),
         ],
@@ -459,6 +530,10 @@ class _OrderScreenState extends State<OrderScreen> {
   }
 
   Widget _categoryChips(FoodOrderProvider provider) {
+    final List<ItemCategory> tabCategories = provider.categories.where((ItemCategory cat) {
+      return provider.items.any((FoodMenuItem item) => item.categoryId == cat.id && item.isTicket == _showTickets);
+    }).toList();
+
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -469,7 +544,7 @@ class _OrderScreenState extends State<OrderScreen> {
             onTap: () => setState(() => _categoryFilter = null),
           ),
           const SizedBox(width: 6),
-          ...provider.categories.map(
+          ...tabCategories.map(
             (ItemCategory category) => Padding(
               padding: const EdgeInsets.only(right: 6),
               child: _catChip(
@@ -499,9 +574,9 @@ class _OrderScreenState extends State<OrderScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
-          color: selected ? alpha(accent, 0.24) : alpha(Colors.white, 0.10),
+          color: selected ? alpha(accent, 0.24) : AppUi.fillStrong(context),
           border: Border.all(
-            color: selected ? accent : alpha(Colors.white, 0.20),
+            color: selected ? accent : AppUi.border(context),
           ),
         ),
         child: Text(
@@ -509,6 +584,43 @@ class _OrderScreenState extends State<OrderScreen> {
           style: TextStyle(
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tabButton({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final Color accent = const Color(0xFF2ED47A);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          color: selected ? alpha(accent, 0.12) : Colors.transparent,
+          border: Border.all(
+            color: selected ? accent : AppUi.border(context),
+          ),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(icon, size: 18, color: selected ? accent : AppUi.muted(context)),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                color: selected ? accent : AppUi.ink(context),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -553,11 +665,7 @@ class _OrderScreenState extends State<OrderScreen> {
     FoodOrderProvider provider, {
     required bool compact,
   }) {
-    final List<_SelectedFoodLine> lines = _selected.values.toList()
-      ..sort(
-        (_SelectedFoodLine a, _SelectedFoodLine b) =>
-            a.item.title.compareTo(b.item.title),
-      );
+    final List<_SelectedFoodLine> lines = _linesInMenuOrder(provider);
 
     return GlassPane(
       padding: const EdgeInsets.all(16),
@@ -573,7 +681,7 @@ class _OrderScreenState extends State<OrderScreen> {
             _itemCount == 0
                 ? 'Select food items from the list.'
                 : '$_itemCount item${_itemCount == 1 ? '' : 's'} selected',
-            style: TextStyle(color: alpha(Colors.white, 0.74)),
+            style: TextStyle(color: AppUi.muted(context)),
           ),
           if (_lastSavedSummary != null) ...<Widget>[
             const SizedBox(height: 10),
@@ -590,7 +698,7 @@ class _OrderScreenState extends State<OrderScreen> {
                     child: Text(
                       'Selected items yahan show hongay.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: alpha(Colors.white, 0.72)),
+                      style: TextStyle(color: AppUi.muted(context)),
                     ),
                   )
                 : ListView.separated(
@@ -600,15 +708,6 @@ class _OrderScreenState extends State<OrderScreen> {
                       final _SelectedFoodLine line = lines[index];
                       return _SelectedFoodCard(
                         line: line,
-                        onVariantChanged: (FoodVariant variant) {
-                          _setVariant(line.item, variant);
-                        },
-                        onIncrease: () {
-                          _setQuantity(line.item, line.quantity + 1);
-                        },
-                        onDecrease: () {
-                          _setQuantity(line.item, line.quantity - 1);
-                        },
                         onRemove: () => _setQuantity(line.item, 0),
                       );
                     },
@@ -640,7 +739,9 @@ class _OrderScreenState extends State<OrderScreen> {
             icon: Icons.save_alt_outlined,
             expand: true,
             loading: provider.isSaving,
-            onPressed: _selected.isEmpty ? null : () => _saveOrder(provider),
+            onPressed: (_selected.isEmpty || _printQueueBusy)
+                ? null
+                : () => _saveOrder(provider),
           ),
         ],
       ),
@@ -684,7 +785,7 @@ class _FoodItemTileState extends State<_FoodItemTile> {
           color: alpha(widget.accent, selected ? 0.22 : 0.10),
           border: Border.all(
             width: selected ? 2 : 1,
-            color: selected ? widget.accent : alpha(Colors.white, 0.16),
+            color: selected ? widget.accent : AppUi.border(context),
           ),
         ),
         child: Column(
@@ -731,7 +832,7 @@ class _FoodItemTileState extends State<_FoodItemTile> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 10,
-                      color: alpha(Colors.white, 0.72),
+                      color: AppUi.muted(context),
                       height: 1,
                     ),
                   ),
@@ -802,12 +903,12 @@ class _FoodItemTileState extends State<_FoodItemTile> {
 
   Widget _fallbackImage() {
     return Container(
-      color: alpha(Colors.white, 0.06),
+      color: AppUi.fill(context),
       alignment: Alignment.center,
       child: Icon(
         Icons.fastfood_outlined,
         size: 36,
-        color: alpha(Colors.white, 0.70),
+        color: AppUi.muted(context),
       ),
     );
   }
@@ -876,10 +977,10 @@ class _QuantityFieldState extends State<_QuantityField> {
         LengthLimitingTextInputFormatter(3),
       ],
       textAlign: TextAlign.center,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 14,
         fontWeight: FontWeight.w900,
-        color: Colors.white,
+        color: AppUi.ink(context),
       ),
       decoration: InputDecoration(
         isDense: true,
@@ -888,7 +989,7 @@ class _QuantityFieldState extends State<_QuantityField> {
         fillColor: alpha(Colors.black, 0.16),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: alpha(Colors.white, 0.18)),
+          borderSide: BorderSide(color: AppUi.border(context)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -903,16 +1004,10 @@ class _QuantityFieldState extends State<_QuantityField> {
 class _SelectedFoodCard extends StatelessWidget {
   const _SelectedFoodCard({
     required this.line,
-    required this.onVariantChanged,
-    required this.onIncrease,
-    required this.onDecrease,
     required this.onRemove,
   });
 
   final _SelectedFoodLine line;
-  final ValueChanged<FoodVariant> onVariantChanged;
-  final VoidCallback onIncrease;
-  final VoidCallback onDecrease;
   final VoidCallback onRemove;
 
   @override
@@ -921,132 +1016,72 @@ class _SelectedFoodCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
-        color: alpha(Colors.white, 0.08),
+        color: AppUi.fillStrong(context),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: SizedBox(
-                  width: 50,
-                  height: 50,
-                  child: line.item.hasImage
-                      ? Image.network(
-                          line.item.imageUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => _cartFallback(),
-                        )
-                      : _cartFallback(),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      line.item.title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      line.item.category,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: alpha(Colors.white, 0.7),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: onRemove,
-                icon: const Icon(Icons.close, size: 18),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (line.item.variants.length > 1)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                color: alpha(Colors.white, 0.08),
-                border: Border.all(color: alpha(Colors.white, 0.12)),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<FoodVariant>(
-                  value: line.variant,
-                  isExpanded: true,
-                  dropdownColor: const Color(0xFF28443E),
-                  items: line.item.variants
-                      .map(
-                        (FoodVariant variant) => DropdownMenuItem<FoodVariant>(
-                          value: variant,
-                          child: Text(
-                            '${variant.title} - PKR ${variant.price.toStringAsFixed(0)}',
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (FoodVariant? value) {
-                    if (value != null) onVariantChanged(value);
-                  },
-                ),
-              ),
-            )
-          else
-            Text(
-              '${line.variant.title} - PKR ${line.variant.price.toStringAsFixed(0)}',
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                color: alpha(Colors.white, 0.82),
-              ),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+              width: 50,
+              height: 50,
+              child: line.item.hasImage
+                  ? Image.network(
+                      line.item.imageUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _cartFallback(context),
+                    )
+                  : _cartFallback(context),
             ),
-          const SizedBox(height: 10),
-          Row(
-            children: <Widget>[
-              _RoundIconButton(icon: Icons.remove, onTap: onDecrease),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Text(
-                  '${line.quantity}',
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  line.item.title,
                   style: const TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
                   ),
                 ),
-              ),
-              _RoundIconButton(icon: Icons.add, onTap: onIncrease),
-              const Spacer(),
-              Text(
-                'PKR ${(line.variant.price * line.quantity).toStringAsFixed(0)}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 16,
-                  color: Color(0xFF2ED47A),
+                const SizedBox(height: 2),
+                Text(
+                  line.item.category,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppUi.muted(context),
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 4),
+                Text(
+                  '× ${line.quantity}  ·  PKR ${line.lineTotal.toStringAsFixed(0)}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    color: Color(0xFF2ED47A),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: onRemove,
+            icon: const Icon(Icons.close, size: 18),
           ),
         ],
       ),
     );
   }
 
-  Widget _cartFallback() {
+  Widget _cartFallback(BuildContext context) {
     return Container(
-      color: alpha(Colors.white, 0.08),
+      color: AppUi.fillStrong(context),
       alignment: Alignment.center,
       child: Icon(
         Icons.fastfood_outlined,
-        color: alpha(Colors.white, 0.72),
+        color: AppUi.muted(context),
       ),
     );
   }
@@ -1107,7 +1142,7 @@ class _StatusBanner extends StatelessWidget {
             child: Text(
               message,
               style: TextStyle(
-                color: alpha(Colors.white, 0.88),
+                color: AppUi.ink(context),
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
@@ -1129,6 +1164,8 @@ class _SelectedFoodLine {
   final FoodMenuItem item;
   final FoodVariant variant;
   final int quantity;
+
+  double get lineTotal => variant.price * quantity;
 
   _SelectedFoodLine copyWith({
     FoodMenuItem? item,

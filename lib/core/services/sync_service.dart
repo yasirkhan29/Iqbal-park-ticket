@@ -123,10 +123,12 @@ class SyncService extends ChangeNotifier {
       case SyncEntityType.foodOrder:
         await _foodApi.saveOrder(envelope.payload);
         return;
+      case SyncEntityType.closing:
+        await _foodApi.saveCashClosing(envelope.payload);
+        return;
       case SyncEntityType.order:
       case SyncEntityType.booking:
       case SyncEntityType.ride:
-      case SyncEntityType.closing:
       case SyncEntityType.report:
       case SyncEntityType.ticketVerify:
         // Local-only entities for now: mark synced when LAN is up so the

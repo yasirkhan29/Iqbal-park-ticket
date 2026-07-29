@@ -111,6 +111,8 @@ class ClosingReportScreen extends StatelessWidget {
   }
 
   double _expectedFor(ClosingSession s) {
+    if (s.saleAmount > 0) return s.saleAmount;
+
     return controller.orders
         .where(
           (OrderRecord o) =>
@@ -212,8 +214,8 @@ class ClosingReportScreen extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
-        color: alpha(Colors.white, 0.06),
-        border: Border.all(color: alpha(Colors.white, 0.14)),
+        color: AppUi.fill(context),
+        border: Border.all(color: AppUi.border(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -248,9 +250,9 @@ class ClosingReportScreen extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       branch.name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xB3FFFFFF),
+                        color: AppUi.muted(context),
                       ),
                     ),
                   ],
@@ -283,7 +285,7 @@ class ClosingReportScreen extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             'Opened ${formatDateTime(s.openedAt)}  ·  Closed ${formatDateTime(s.closedAt)}',
-            style: const TextStyle(fontSize: 12, color: Color(0xB3FFFFFF)),
+            style: TextStyle(fontSize: 12, color: AppUi.muted(context)),
           ),
           const SizedBox(height: 12),
           LayoutBuilder(
@@ -305,7 +307,7 @@ class ClosingReportScreen extends StatelessWidget {
                     .map(
                       ((String, String) p) => SizedBox(
                         width: w,
-                        child: _metricTile(p.$1, p.$2),
+                        child: _metricTile(context, p.$1, p.$2),
                       ),
                     )
                     .toList(),
@@ -327,8 +329,8 @@ class ClosingReportScreen extends StatelessWidget {
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(10),
-                  color: alpha(Colors.white, 0.07),
-                  border: Border.all(color: alpha(Colors.white, 0.14)),
+                  color: AppUi.fill(context),
+                  border: Border.all(color: AppUi.border(context)),
                 ),
                 child: Text(
                   'Rs ${c.value} × ${c.count} = ${c.total.toStringAsFixed(0)}',
@@ -341,9 +343,9 @@ class ClosingReportScreen extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               'Note: ${s.notes}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontStyle: FontStyle.italic,
-                color: Color(0xB3FFFFFF),
+                color: AppUi.muted(context),
               ),
             ),
           ],
@@ -352,11 +354,11 @@ class ClosingReportScreen extends StatelessWidget {
     );
   }
 
-  Widget _metricTile(String label, String value) {
+  Widget _metricTile(BuildContext context, String label, String value) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: alpha(Colors.white, 0.08),
+        color: AppUi.fillStrong(context),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Column(
@@ -364,7 +366,7 @@ class ClosingReportScreen extends StatelessWidget {
         children: <Widget>[
           Text(
             label,
-            style: const TextStyle(fontSize: 11, color: Color(0xB3FFFFFF)),
+            style: TextStyle(fontSize: 11, color: AppUi.muted(context)),
           ),
           const SizedBox(height: 2),
           Text(

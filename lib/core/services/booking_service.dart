@@ -5,6 +5,7 @@ import '../../models/booking_draft.dart';
 import '../../models/booking_record.dart';
 import '../../models/ride_info.dart';
 import '../../models/ticket_record.dart';
+import '../../providers/app_controller.dart';
 
 class BookingService {
   BookingRecord createBooking({
@@ -12,7 +13,8 @@ class BookingService {
     required RideInfo ride,
     required int bookingSeed,
     required int transactionSeed,
-    required int ticketSeed,
+    required String branchId,
+    required List<AllocatedTicketNumber> allocatedTickets,
   }) {
     final double subtotal = (draft.adultCount * ride.price) +
         (draft.childCount * ride.price * 0.7) +
@@ -23,14 +25,14 @@ class BookingService {
     final double finalAmount = math.max(0, subtotal + tax - discount);
 
     final List<TicketRecord> tickets = <TicketRecord>[];
-    int runningSeed = ticketSeed;
+    int cursor = 0;
 
     void addTickets(int count, TicketKind kind, double unitPrice) {
       for (int i = 0; i < count; i++) {
-        final int serial = runningSeed++;
+        final AllocatedTicketNumber allocated = allocatedTickets[cursor++];
         tickets.add(
           TicketRecord(
-            ticketId: 'PP-$serial',
+            ticketId: allocated.ticketId,
             rideName: ride.name,
             visitorNumber: tickets.length + 1,
             kind: kind,
@@ -38,6 +40,8 @@ class BookingService {
             timeSlot: draft.timeSlot,
             price: unitPrice,
             status: TicketStatus.valid,
+            branchId: branchId,
+            sequenceNo: allocated.sequenceNo,
           ),
         );
       }

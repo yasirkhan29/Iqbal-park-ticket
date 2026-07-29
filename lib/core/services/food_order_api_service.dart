@@ -52,18 +52,38 @@ class FoodOrderApiService {
       throw Exception((json['message'] ?? 'Invalid food list response.').toString());
     }
 
-    final dynamic rawItems =
+    final dynamic rawFood =
         (json['data'] as Map<String, dynamic>?)?['food_items'];
-    if (rawItems is! List) {
-      return const <FoodMenuItem>[];
+    final dynamic rawTickets =
+        (json['data'] as Map<String, dynamic>?)?['ticket_items'];
+    
+    final List<FoodMenuItem> allItems = <FoodMenuItem>[];
+
+    if (rawFood is List) {
+      allItems.addAll(
+        rawFood
+            .whereType<Object?>()
+            .map((Object? item) => Map<String, dynamic>.from(item as Map))
+            .map(FoodMenuItem.fromJson)
+            .where((FoodMenuItem item) => item.id.isNotEmpty && item.title.isNotEmpty),
+      );
+    }
+    
+    if (rawTickets is List) {
+      allItems.addAll(
+        rawTickets
+            .whereType<Object?>()
+            .map((Object? item) {
+              final map = Map<String, dynamic>.from(item as Map);
+              map['is_ticket'] = true;
+              return map;
+            })
+            .map(FoodMenuItem.fromJson)
+            .where((FoodMenuItem item) => item.id.isNotEmpty && item.title.isNotEmpty),
+      );
     }
 
-    return rawItems
-        .whereType<Object?>()
-        .map((Object? item) => Map<String, dynamic>.from(item as Map))
-        .map(FoodMenuItem.fromJson)
-        .where((FoodMenuItem item) => item.id.isNotEmpty && item.title.isNotEmpty)
-        .toList();
+    return allItems;
   }
 
   Future<List<RemoteSavedOrder>> saveOrder(Map<String, dynamic> payload) async {
@@ -97,5 +117,73 @@ class FoodOrderApiService {
         .map((Object? order) => Map<String, dynamic>.from(order as Map))
         .map(RemoteSavedOrder.fromJson)
         .toList();
+  }
+
+  Future<String?> saveCashClosing(Map<String, dynamic> localPayload) async {
+    // Convert local payload to the API expected payload.
+    final List<dynamic> counts = localPayload['counts'] as List<dynamic>? ?? <dynamic>[];
+    final Map<String, int> noteArray = <String, int>{};
+    double closedAmount = 0;
+    
+    for (final dynamic countItem in counts) {
+      if (countItem is Map) {
+        final int value = int.tryParse(countItem['value']?.toString() ?? '0') ?? 0;
+        final int count = int.tryParse(countItem['count']?.toString() ?? '0') ?? 0;
+        if (value > 0 && count > 0) {
+          noteArray[value.toString()] = count;
+          closedAmount += value * count;
+        }
+      }
+    }
+
+    // "2026-07-29T14:30:00.000" -> "2026-07-29 14:30:00"
+    String timeStr = (localPayload['closedAt'] ?? '').toString();
+    if (timeStr.contains('T')) {
+      timeStr = timeStr.replaceFirst('T', ' ').split('.').first;
+    }
+
+    final Map<String, dynamic> apiPayload = <String, dynamic>{
+      'closings': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'user_id': int.tryParse(localPayload['userId']?.toString() ?? '0') ?? 0,
+          'time': timeStr,
+          'sale_amount': double.tryParse(localPayload['saleAmount']?.toString() ?? '0') ?? 0.0,
+          'closed_amount': closedAmount,
+          'note_array': noteArray,
+        },
+      ],
+    };
+
+    final http.Response response = await _client.post(
+      ApiConfig.saveCashClosingUri(),
+      headers: const <String, String>{
+        'Content-Type': 'application/json',
+        'X-API-KEY': ApiConfig.apiKeyHeader,
+        'Accept': 'application/json',
+      },
+      body: jsonEncode(apiPayload),
+    );
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('Save cash closing request failed (${response.statusCode}).');
+    }
+
+    final Map<String, dynamic> json =
+        jsonDecode(response.body) as Map<String, dynamic>;
+    if (json['status_code'] != 1) {
+      throw Exception((json['message'] ?? 'Unable to save cash closing.').toString());
+    }
+
+    try {
+      final dynamic closings = (json['data'] as Map<String, dynamic>?)?['closings'];
+      if (closings is List && closings.isNotEmpty) {
+        final dynamic first = closings.first;
+        if (first is Map) {
+          return first['id']?.toString();
+        }
+      }
+    } catch (_) {}
+
+    return null;
   }
 }

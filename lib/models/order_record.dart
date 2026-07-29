@@ -14,10 +14,12 @@ class OrderRecord {
     required this.lines,
     required this.tickets,
     required this.total,
+    this.branchName = '',
   });
 
   final String orderId;
   final String branchId;
+  final String branchName;
   final String userId;
   final String userName;
   final DateTime createdAt;
@@ -32,10 +34,12 @@ class OrderRecord {
     PaymentMethod? paymentMethod,
     List<OrderLine>? lines,
     double? total,
+    String? branchName,
   }) {
     return OrderRecord(
       orderId: orderId,
       branchId: branchId,
+      branchName: branchName ?? this.branchName,
       userId: userId,
       userName: userName,
       createdAt: createdAt,

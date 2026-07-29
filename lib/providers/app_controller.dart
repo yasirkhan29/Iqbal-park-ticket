@@ -54,7 +54,7 @@ class AppController extends ChangeNotifier {
   final List<Item> _items = SeedData.items;
   final List<ItemCategory> _categories = SeedData.categories;
   final List<StaffUser> _users = SeedData.users;
-  final List<Branch> _branches = SeedData.branches;
+  final List<Branch> _branches = <Branch>[];
   final TicketSettings _ticketSettings = SeedData.ticketSettings;
   final List<Denomination> _denominations = SeedData.denominations;
 
@@ -73,6 +73,9 @@ class AppController extends ChangeNotifier {
   int _rideSeed = 5;
   int _reportSeed = 1;
 
+  /// In-memory next ticket sequence per branch (`ticket_seed_<branchId>`).
+  final Map<String, int> _branchTicketSeeds = <String, int>{};
+
   bool _isLoggedIn = false;
   bool _hiveReady = false;
   StaffUser? _currentUser;
@@ -80,7 +83,7 @@ class AppController extends ChangeNotifier {
   DateTime? _sessionOpenedAt;
 
   AppSection _section = AppSection.dashboard;
-  ThemeMode _themeMode = ThemeMode.dark;
+  ThemeMode _themeMode = ThemeMode.light;
 
   // --- Getters ------------------------------------------------------------
   bool get isLoggedIn => _isLoggedIn;
@@ -88,8 +91,20 @@ class AppController extends ChangeNotifier {
   StaffUser? get currentUser => _currentUser;
   String get operatorName => _currentUser?.displayName ?? 'Operator';
   String get currentBranchId => _currentBranchId;
-  Branch get currentBranch =>
-      _branches.firstWhere((Branch b) => b.id == _currentBranchId);
+  Branch get currentBranch {
+    if (_branches.isEmpty) {
+      return const Branch(
+        id: 'br-1',
+        name: 'Main Branch',
+        city: '',
+        address: '',
+      );
+    }
+    return _branches.firstWhere(
+      (Branch b) => b.id == _currentBranchId,
+      orElse: () => _branches.first,
+    );
+  }
   DateTime? get sessionOpenedAt => _sessionOpenedAt;
 
   AppSection get section => _section;
@@ -115,6 +130,20 @@ class AppController extends ChangeNotifier {
   /// Hydrate all mutable state from Hive (and migrate old SharedPreferences once).
   Future<void> loadFromHive() async {
     try {
+      final List<Branch> storedBranches = _store.loadBranches();
+      _branches
+        ..clear()
+        ..addAll(storedBranches.isEmpty ? SeedData.branches : storedBranches);
+      if (storedBranches.isEmpty) {
+        for (final Branch branch in _branches) {
+          await _store.saveBranch(branch);
+        }
+      }
+      if (_branches.isNotEmpty &&
+          !_branches.any((Branch b) => b.id == _currentBranchId)) {
+        _currentBranchId = _branches.first.id;
+      }
+
       List<OrderRecord> orders = _store.loadOrders();
       if (orders.isEmpty) {
         // One-time migration from SharedPreferences.
@@ -168,6 +197,18 @@ class AppController extends ChangeNotifier {
               0,
               (int sum, BookingRecord booking) => sum + booking.tickets.length,
             ),
+      );
+      _branchTicketSeeds.clear();
+      for (final Branch branch in _branches) {
+        _branchTicketSeeds[branch.id] = _store.readSeed(
+          _ticketSeedKey(branch.id),
+          1,
+        );
+      }
+      // Ensure current branch seed exists even if branch list changes later.
+      _branchTicketSeeds.putIfAbsent(
+        _currentBranchId,
+        () => _store.readSeed(_ticketSeedKey(_currentBranchId), 1),
       );
       _closingSeed = _store.readSeed('closing_seed', 1 + _closings.length);
       _bookingSeed = _store.readSeed('booking_seed', 1 + _bookings.length);
@@ -247,12 +288,14 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void logout() {
+  void logout({bool notify = true}) {
     _isLoggedIn = false;
     _currentUser = null;
     _sessionOpenedAt = null;
     _section = AppSection.dashboard;
-    notifyListeners();
+    if (notify) {
+      notifyListeners();
+    }
   }
 
   void setBranch(String branchId) {
@@ -260,6 +303,76 @@ class AppController extends ChangeNotifier {
       _currentBranchId = branchId;
       notifyListeners();
     }
+  }
+
+  String branchNameFor(String branchId) {
+    final int index = _branches.indexWhere((Branch b) => b.id == branchId);
+    if (index < 0) return branchId.isEmpty ? '—' : branchId;
+    return _branches[index].name;
+  }
+
+  Branch addBranch({
+    required String name,
+    required String city,
+    required String address,
+    String phone = '',
+  }) {
+    final String trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Branch name is required');
+    }
+    final Branch branch = Branch(
+      id: 'br-${DateTime.now().millisecondsSinceEpoch}',
+      name: trimmed,
+      city: city.trim(),
+      address: address.trim(),
+      phone: phone.trim(),
+    );
+    _branches.add(branch);
+    _branches.sort(
+      (Branch a, Branch b) =>
+          a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
+    _store.saveBranch(branch);
+    _branchTicketSeeds.putIfAbsent(branch.id, () => 1);
+    notifyListeners();
+    return branch;
+  }
+
+  void updateBranch(Branch branch) {
+    final int index = _branches.indexWhere((Branch b) => b.id == branch.id);
+    if (index < 0) return;
+    final String trimmed = branch.name.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Branch name is required');
+    }
+    final Branch updated = branch.copyWith(
+      name: trimmed,
+      city: branch.city.trim(),
+      address: branch.address.trim(),
+      phone: branch.phone.trim(),
+    );
+    _branches[index] = updated;
+    _branches.sort(
+      (Branch a, Branch b) =>
+          a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
+    _store.saveBranch(updated);
+    notifyListeners();
+  }
+
+  /// Returns false if delete was blocked (last branch or not found).
+  bool deleteBranch(String branchId) {
+    if (_branches.length <= 1) return false;
+    final int index = _branches.indexWhere((Branch b) => b.id == branchId);
+    if (index < 0) return false;
+    _branches.removeAt(index);
+    _store.deleteBranch(branchId);
+    if (_currentBranchId == branchId) {
+      _currentBranchId = _branches.first.id;
+    }
+    notifyListeners();
+    return true;
   }
 
   void setSection(AppSection section) {
@@ -284,19 +397,27 @@ class AppController extends ChangeNotifier {
     required Map<String, int> quantities,
     required PaymentMethod paymentMethod,
   }) {
+    final int ticketCount = quantities.values.fold<int>(
+      0,
+      (int sum, int qty) => sum + (qty > 0 ? qty : 0),
+    );
+    final List<AllocatedTicketNumber> ticketNos = allocateBranchTicketNumbers(
+      branchId: _currentBranchId,
+      count: ticketCount,
+    );
     final OrderRecord order = _orderService.createOrder(
       orderSeed: _orderSeed,
-      ticketSeed: _ticketSeed,
       branchId: _currentBranchId,
+      branchName: currentBranch.name,
       userId: _currentUser?.id ?? 'u-guest',
       userName: operatorName,
       paymentMethod: paymentMethod,
       quantities: quantities,
       catalog: _items,
+      allocatedTickets: ticketNos,
     );
     _orders.insert(0, order);
     _orderSeed++;
-    _ticketSeed += order.tickets.length;
     _persistOrder(order);
     _enqueueSync(
       SyncEntityType.order,
@@ -359,7 +480,9 @@ class AppController extends ChangeNotifier {
 
   void addPlacedOrder(OrderRecord order) {
     _orders.insert(0, order);
-    _ticketSeed += order.tickets.length;
+    // Ticket numbers are allocated via [allocateBranchTicketNumbers] before
+    // the order is built — do not bump the legacy global seed here (that was
+    // causing gaps / “missing” numbers on bulk prints).
     _persistOrder(order);
     notifyListeners();
   }
@@ -372,21 +495,85 @@ class AppController extends ChangeNotifier {
     _store.writeSeed('ticket_seed', _ticketSeed);
   }
 
+  String _ticketSeedKey(String branchId) => 'ticket_seed_$branchId';
+
+  /// Short printable prefix for a branch (stable across renames of display name).
+  String branchTicketPrefix(String branchId) {
+    final String raw = branchId.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+    if (raw.isEmpty) return 'B';
+    return raw.length <= 6 ? raw.toUpperCase() : raw.substring(0, 6).toUpperCase();
+  }
+
+  /// Next sequence number that will be issued for [branchId] (1-based display).
+  int peekNextTicketSequence([String? branchId]) {
+    final String id = branchId ?? _currentBranchId;
+    return _branchTicketSeeds[id] ??
+        _store.readSeed(_ticketSeedKey(id), 1);
+  }
+
+  /// Allocates [count] consecutive ticket numbers for one branch in a single
+  /// step (no gaps). Returns formatted IDs like `BR1-00001`.
+  List<AllocatedTicketNumber> allocateBranchTicketNumbers({
+    required String branchId,
+    required int count,
+  }) {
+    if (count <= 0) {
+      return const <AllocatedTicketNumber>[];
+    }
+    final String key = _ticketSeedKey(branchId);
+    int next = _branchTicketSeeds[branchId] ?? _store.readSeed(key, 1);
+    if (next < 1) next = 1;
+
+    final String prefix = branchTicketPrefix(branchId);
+    final List<AllocatedTicketNumber> allocated =
+        List<AllocatedTicketNumber>.generate(count, (int i) {
+      final int seq = next + i;
+      return AllocatedTicketNumber(
+        sequenceNo: seq,
+        ticketId: '$prefix-${seq.toString().padLeft(5, '0')}',
+      );
+    });
+
+    next += count;
+    _branchTicketSeeds[branchId] = next;
+    // Persist immediately so a crash mid-print does not reuse numbers.
+    _store.writeSeed(key, next);
+    return allocated;
+  }
+
   // --- Closing session ----------------------------------------------------
+  /// Saves a closing. Pass [notify] false while a dialog is open so the app
+  /// shell is not rebuilt underneath the dialog route.
   ClosingSession recordClosing({
     required List<DenominationCount> counts,
     required String notes,
+    bool notify = true,
   }) {
     final DateTime now = DateTime.now();
+    final DateTime start = _sessionOpenedAt ?? now;
+
+    double saleAmount = 0.0;
+    for (final OrderRecord o in _orders) {
+      if (o.createdAt.isAfter(start) && o.createdAt.isBefore(now)) {
+        saleAmount += o.total;
+      }
+    }
+    for (final BookingRecord b in _bookings) {
+      if (b.createdAt.isAfter(start) && b.createdAt.isBefore(now)) {
+        saleAmount += b.finalAmount;
+      }
+    }
+
     final ClosingSession session = ClosingSession(
       id: 'CL-$_closingSeed',
       userId: _currentUser?.id ?? 'u-guest',
       userName: operatorName,
       branchId: _currentBranchId,
-      openedAt: _sessionOpenedAt ?? now,
+      openedAt: start,
       closedAt: now,
       counts: counts,
       notes: notes,
+      saleAmount: saleAmount,
     );
     _closings.insert(0, session);
     _closingSeed++;
@@ -399,7 +586,9 @@ class AppController extends ChangeNotifier {
       session.id,
       EntitySerializers.closingToJson(session),
     );
-    notifyListeners();
+    if (notify) {
+      notifyListeners();
+    }
     return session;
   }
 
@@ -463,18 +652,24 @@ class AppController extends ChangeNotifier {
   BookingRecord createBooking(BookingDraft draft) {
     final RideInfo ride =
         _rides.firstWhere((RideInfo item) => item.id == draft.rideId);
+    final int ticketCount =
+        draft.adultCount + draft.childCount + draft.vipCount;
+    final List<AllocatedTicketNumber> allocated = allocateBranchTicketNumbers(
+      branchId: _currentBranchId,
+      count: ticketCount,
+    );
     final BookingRecord booking = _bookingService.createBooking(
       draft: draft,
       ride: ride,
       bookingSeed: _bookingSeed,
       transactionSeed: _transactionSeed,
-      ticketSeed: _ticketSeed,
+      branchId: _currentBranchId,
+      allocatedTickets: allocated,
     );
 
     _bookings.insert(0, booking);
     _bookingSeed++;
     _transactionSeed++;
-    _ticketSeed += booking.tickets.length;
     _persistBooking(booking);
     notifyListeners();
     return booking;
@@ -502,6 +697,11 @@ class AppController extends ChangeNotifier {
       accent: package.accent,
     );
 
+    final int ticketCount = adultCount + childCount + vipCount;
+    final List<AllocatedTicketNumber> allocated = allocateBranchTicketNumbers(
+      branchId: _currentBranchId,
+      count: ticketCount,
+    );
     final BookingRecord booking = _bookingService.createBooking(
       draft: BookingDraft(
         rideId: package.id,
@@ -517,13 +717,13 @@ class AppController extends ChangeNotifier {
       ride: parkEntry,
       bookingSeed: _bookingSeed,
       transactionSeed: _transactionSeed,
-      ticketSeed: _ticketSeed,
+      branchId: _currentBranchId,
+      allocatedTickets: allocated,
     );
 
     _bookings.insert(0, booking);
     _bookingSeed++;
     _transactionSeed++;
-    _ticketSeed += booking.tickets.length;
     _persistBooking(booking);
     notifyListeners();
     return booking;
@@ -660,4 +860,15 @@ class AppController extends ChangeNotifier {
       );
     });
   }
+}
+
+/// One issued ticket number from [AppController.allocateBranchTicketNumbers].
+class AllocatedTicketNumber {
+  const AllocatedTicketNumber({
+    required this.sequenceNo,
+    required this.ticketId,
+  });
+
+  final int sequenceNo;
+  final String ticketId;
 }

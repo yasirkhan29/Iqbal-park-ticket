@@ -105,7 +105,11 @@ class _ParkTicketsScreenState extends State<ParkTicketsScreen> {
     );
     showDialog<void>(
       context: context,
-      builder: (BuildContext context) => LegacyPrintDialog(booking: booking),
+      barrierDismissible: false,
+      builder: (BuildContext context) => LegacyPrintDialog.single(
+        booking: booking,
+        branchName: widget.controller.currentBranch.name,
+      ),
     ).then((_) {
       if (!mounted) return;
       showGlassSnackBar(context, 'Park tickets issued · ${booking.transactionId}');
@@ -175,7 +179,7 @@ class _ParkTicketsScreenState extends State<ParkTicketsScreen> {
           const SizedBox(height: 6),
           Text(
             'Select an entry package, set guests, then issue & print.',
-            style: TextStyle(color: alpha(Colors.white, 0.72), fontSize: 13),
+            style: TextStyle(color: AppUi.muted(context), fontSize: 13),
           ),
           const SizedBox(height: 12),
           Expanded(
@@ -183,7 +187,7 @@ class _ParkTicketsScreenState extends State<ParkTicketsScreen> {
                 ? Center(
                     child: Text(
                       'No packages match your search.',
-                      style: TextStyle(color: alpha(Colors.white, 0.7)),
+                      style: TextStyle(color: AppUi.muted(context)),
                     ),
                   )
                 : LayoutBuilder(
@@ -286,7 +290,7 @@ class _ParkTicketsScreenState extends State<ParkTicketsScreen> {
                 ? 'Choose a package from the left'
                 : package.name,
             style: TextStyle(
-              color: alpha(Colors.white, 0.72),
+              color: AppUi.muted(context),
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -358,7 +362,7 @@ class _ParkTicketsScreenState extends State<ParkTicketsScreen> {
                       'Recent sales',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
-                        color: alpha(Colors.white, 0.78),
+                        color: AppUi.muted(context),
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -409,7 +413,7 @@ class _ParkTicketsScreenState extends State<ParkTicketsScreen> {
     return DropdownButtonFormField<String>(
       value: _timeSlot,
       dropdownColor: isDark ? const Color(0xFF29505A) : const Color(0xFFE8F6F7),
-      decoration: _fieldDecoration('Entry Slot'),
+      decoration: _fieldDecoration(context, 'Entry Slot'),
       items: _slots
           .map(
             (String slot) => DropdownMenuItem<String>(
@@ -439,11 +443,11 @@ class _ParkTicketsScreenState extends State<ParkTicketsScreen> {
               borderRadius: BorderRadius.circular(999),
               color: selected
                   ? alpha(const Color(0xFF2ED47A), 0.24)
-                  : alpha(Colors.white, 0.10),
+                  : AppUi.fillStrong(context),
               border: Border.all(
                 color: selected
                     ? const Color(0xFF2ED47A)
-                    : alpha(Colors.white, 0.20),
+                    : AppUi.border(context),
               ),
             ),
             child: Text(
@@ -478,7 +482,7 @@ class _ParkTicketsScreenState extends State<ParkTicketsScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
-          color: alpha(Colors.white, 0.08),
+          color: AppUi.fillStrong(context),
         ),
         child: Row(
           children: <Widget>[
@@ -534,7 +538,7 @@ class _PackageTile extends StatelessWidget {
           color: alpha(package.accent, selected ? 0.28 : 0.12),
           border: Border.all(
             width: selected ? 2 : 1,
-            color: selected ? package.accent : alpha(Colors.white, 0.22),
+            color: selected ? package.accent : AppUi.border(context),
           ),
           boxShadow: selected
               ? <BoxShadow>[
@@ -583,7 +587,7 @@ class _PackageTile extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12,
-                color: alpha(Colors.white, 0.75),
+                color: AppUi.muted(context),
               ),
             ),
             const Spacer(),
@@ -603,7 +607,7 @@ class _PackageTile extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      color: alpha(Colors.white, 0.7),
+                      color: AppUi.muted(context),
                     ),
                   ),
               ],
@@ -615,16 +619,16 @@ class _PackageTile extends StatelessWidget {
   }
 }
 
-InputDecoration _fieldDecoration(String label) {
+InputDecoration _fieldDecoration(BuildContext context, String label) {
   return InputDecoration(
     labelText: label,
     isDense: true,
     filled: true,
-    fillColor: alpha(Colors.white, 0.08),
+    fillColor: AppUi.fillStrong(context),
     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(color: alpha(Colors.white, 0.18)),
+      borderSide: BorderSide(color: AppUi.border(context)),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),

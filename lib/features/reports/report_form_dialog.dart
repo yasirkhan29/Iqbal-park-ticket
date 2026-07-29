@@ -153,7 +153,7 @@ class _ReportFormDialogState extends State<_ReportFormDialog> {
                   const SizedBox(height: 6),
                   Text(
                     widget.subtitle!,
-                    style: const TextStyle(color: Color(0xB3FFFFFF)),
+                    style: TextStyle(color: AppUi.muted(context)),
                   ),
                 ],
                 const SizedBox(height: 18),
@@ -168,11 +168,11 @@ class _ReportFormDialogState extends State<_ReportFormDialog> {
                   decoration: InputDecoration(
                     labelText: 'Report Type *',
                     filled: true,
-                    fillColor: alpha(Colors.white, 0.06),
+                    fillColor: AppUi.fill(context),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(18),
                       borderSide:
-                          BorderSide(color: alpha(Colors.white, 0.12)),
+                          BorderSide(color: AppUi.border(context)),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(18),

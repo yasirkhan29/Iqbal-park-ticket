@@ -9,6 +9,7 @@ class FoodMenuItem {
     required this.categoryId,
     required this.price,
     required this.variants,
+    this.isTicket = false,
   });
 
   factory FoodMenuItem.fromJson(Map<String, dynamic> json) {
@@ -28,6 +29,7 @@ class FoodMenuItem {
       category: (json['category'] ?? '').toString().trim(),
       categoryId: (json['category_id'] ?? '').toString().trim(),
       price: basePrice,
+      isTicket: json['is_ticket'] == true,
       variants: parsedVariants.isEmpty
           ? <FoodVariant>[
               FoodVariant(
@@ -46,6 +48,7 @@ class FoodMenuItem {
   final String category;
   final String categoryId;
   final double price;
+  final bool isTicket;
   final List<FoodVariant> variants;
 
   FoodVariant get defaultVariant => variants.first;

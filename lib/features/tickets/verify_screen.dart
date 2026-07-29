@@ -82,9 +82,9 @@ class _VerifyScreenState extends State<VerifyScreen> {
                   ),
                   const SizedBox(height: 10),
                   if (recentTickets.isEmpty)
-                    const Text(
+                    Text(
                       'No recent tickets yet.',
-                      style: TextStyle(color: Color(0xB3FFFFFF)),
+                      style: TextStyle(color: AppUi.muted(context)),
                     )
                   else
                     Wrap(

@@ -23,6 +23,7 @@ class SummaryReportScreen extends StatefulWidget {
 
 class _SummaryReportScreenState extends State<SummaryReportScreen> {
   late ReportFilterState _filters;
+  _SummarySortMode _sortMode = _SummarySortMode.menu;
 
   @override
   void initState() {
@@ -67,14 +68,20 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
           continue;
         }
         if (_filters.itemId != null && l.itemId != _filters.itemId) continue;
-        final _Aggregate agg =
-            byItem.putIfAbsent(l.itemId, () => _Aggregate(name: l.itemName));
+        final _Aggregate agg = byItem.putIfAbsent(
+          l.itemId,
+          () => _Aggregate(
+            id: l.itemId,
+            name: l.itemName,
+            categoryId: l.categoryId,
+            unitPrice: l.unitPrice,
+          ),
+        );
         agg.count += l.quantity;
         agg.total += l.lineTotal;
       }
     }
-    return byItem.values.toList()
-      ..sort((_Aggregate a, _Aggregate b) => b.total.compareTo(a.total));
+    return _sortAggregates(byItem.values.toList());
   }
 
   List<_Aggregate> _aggregateCategories(List<OrderRecord> orders) {
@@ -92,14 +99,69 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
               orElse: () => widget.controller.categories.first,
             )
             .name;
-        final _Aggregate agg =
-            byCat.putIfAbsent(l.categoryId, () => _Aggregate(name: catName));
+        final _Aggregate agg = byCat.putIfAbsent(
+          l.categoryId,
+          () => _Aggregate(
+            id: l.categoryId,
+            name: catName,
+            categoryId: l.categoryId,
+          ),
+        );
         agg.count += l.quantity;
         agg.total += l.lineTotal;
       }
     }
-    return byCat.values.toList()
-      ..sort((_Aggregate a, _Aggregate b) => b.total.compareTo(a.total));
+    return _sortAggregates(byCat.values.toList(), categoriesOnly: true);
+  }
+
+  List<_Aggregate> _sortAggregates(
+    List<_Aggregate> rows, {
+    bool categoriesOnly = false,
+  }) {
+    switch (_sortMode) {
+      case _SummarySortMode.alphabetical:
+        rows.sort(
+          (_Aggregate a, _Aggregate b) =>
+              a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
+      case _SummarySortMode.menu:
+        if (categoriesOnly) {
+          rows.sort((_Aggregate a, _Aggregate b) {
+            final int ia = widget.controller.categories
+                .indexWhere((c) => c.id == a.id);
+            final int ib = widget.controller.categories
+                .indexWhere((c) => c.id == b.id);
+            if (ia >= 0 && ib >= 0) return ia.compareTo(ib);
+            return a.name.compareTo(b.name);
+          });
+        } else {
+          rows.sort((_Aggregate a, _Aggregate b) {
+            final int ia =
+                widget.controller.items.indexWhere((i) => i.id == a.id);
+            final int ib =
+                widget.controller.items.indexWhere((i) => i.id == b.id);
+            if (ia >= 0 && ib >= 0 && ia != ib) return ia.compareTo(ib);
+            final int ca = widget.controller.categories
+                .indexWhere((c) => c.id == a.categoryId);
+            final int cb = widget.controller.categories
+                .indexWhere((c) => c.id == b.categoryId);
+            if (ca != cb) return ca.compareTo(cb);
+            return a.name.compareTo(b.name);
+          });
+        }
+      case _SummarySortMode.category:
+        rows.sort((_Aggregate a, _Aggregate b) {
+          final int ca = widget.controller.categories
+              .indexWhere((c) => c.id == a.categoryId);
+          final int cb = widget.controller.categories
+              .indexWhere((c) => c.id == b.categoryId);
+          if (ca != cb) return ca.compareTo(cb);
+          return a.name.compareTo(b.name);
+        });
+      case _SummarySortMode.revenue:
+        rows.sort((_Aggregate a, _Aggregate b) => b.total.compareTo(a.total));
+    }
+    return rows;
   }
 
   List<_Aggregate> _aggregatePayments(List<OrderRecord> orders) {
@@ -107,7 +169,7 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
     for (final OrderRecord o in orders) {
       final _Aggregate agg = byPay.putIfAbsent(
         o.paymentMethod.label,
-        () => _Aggregate(name: o.paymentMethod.label),
+        () => _Aggregate(id: o.paymentMethod.label, name: o.paymentMethod.label),
       );
       agg.count += o.ticketCount;
       agg.total += o.total;
@@ -144,6 +206,35 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
           paymentLabels:
               PaymentMethod.values.map((PaymentMethod m) => m.label).toList(),
         ),
+        ReportCard(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: <Widget>[
+              Text(
+                'Item order:',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: AppUi.ink(context),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _SummarySortMode.values.map((_SummarySortMode mode) {
+                    final bool selected = mode == _sortMode;
+                    return ChoiceChip(
+                      label: Text(mode.label),
+                      selected: selected,
+                      onSelected: (_) => setState(() => _sortMode = mode),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
+          ),
+        ),
         ReportStatsRow(
           items: <ReportStatItem>[
             ReportStatItem(
@@ -173,9 +264,9 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
           totalAmount: grandTotal,
           totalTickets: grandTickets,
         ),
-        _summaryTable('By Item', itemList, grandTotal),
-        _summaryTable('By Category', catList, grandTotal),
-        _summaryTable('By Payment Method', payList, grandTotal),
+        _summaryTable(context, 'By Item', itemList, grandTotal),
+        _summaryTable(context, 'By Category', catList, grandTotal),
+        _summaryTable(context, 'By Payment Method', payList, grandTotal),
       ],
     );
   }
@@ -190,19 +281,19 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
     ReportTableSection section(String title, List<_Aggregate> rows) {
       return ReportTableSection(
         title: title,
-        headers: const <String>['Name', 'Qty', 'Total (PKR)', 'Share %'],
-        rows: rows
-            .map(
-              (_Aggregate a) => <String>[
-                a.name,
-                '${a.count}',
-                a.total.toStringAsFixed(0),
-                grandTotal == 0
-                    ? '0'
-                    : (a.total / grandTotal * 100).toStringAsFixed(1),
-              ],
-            )
-            .toList(),
+        headers: const <String>['Sr', 'Title', 'Qty', 'Total (PKR)', 'Share %'],
+        rows: <List<String>>[
+          for (int i = 0; i < rows.length; i++)
+            <String>[
+              '${i + 1}',
+              rows[i].name,
+              '${rows[i].count}',
+              rows[i].total.toStringAsFixed(0),
+              grandTotal == 0
+                  ? '0'
+                  : (rows[i].total / grandTotal * 100).toStringAsFixed(1),
+            ],
+        ],
       );
     }
 
@@ -223,7 +314,12 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
     );
   }
 
-  Widget _summaryTable(String title, List<_Aggregate> rows, double grandTotal) {
+  Widget _summaryTable(
+    BuildContext context,
+    String title,
+    List<_Aggregate> rows,
+    double grandTotal,
+  ) {
     final double maxVal =
         rows.fold<double>(0, (double a, _Aggregate r) => r.total > a ? r.total : a);
 
@@ -244,14 +340,17 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
           else ...<Widget>[
             const Row(
               children: <Widget>[
-                ReportTh('Name', flex: 4),
+                ReportTh('Sr', flex: 1),
+                ReportTh('Title', flex: 4),
                 ReportTh('Qty', flex: 1),
                 ReportTh('Total', end: true, flex: 2),
                 ReportTh('Share', end: true, flex: 1),
               ],
             ),
-            Divider(height: 16, color: alpha(Colors.white, 0.16)),
-            ...rows.map((_Aggregate a) {
+            Divider(height: 16, color: AppUi.border(context)),
+            ...rows.asMap().entries.map((MapEntry<int, _Aggregate> entry) {
+              final int sr = entry.key + 1;
+              final _Aggregate a = entry.value;
               final double share =
                   grandTotal == 0 ? 0 : a.total / grandTotal * 100;
               return Padding(
@@ -260,6 +359,13 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
                   children: <Widget>[
                     Row(
                       children: <Widget>[
+                        Expanded(
+                          flex: 1,
+                          child: Text(
+                            '$sr',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
                         Expanded(
                           flex: 4,
                           child: Text(
@@ -308,9 +414,34 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
   }
 }
 
+enum _SummarySortMode {
+  menu,
+  alphabetical,
+  category,
+  revenue,
+}
+
+extension on _SummarySortMode {
+  String get label => switch (this) {
+        _SummarySortMode.menu => 'Menu',
+        _SummarySortMode.alphabetical => 'A–Z',
+        _SummarySortMode.category => 'Category',
+        _SummarySortMode.revenue => 'Revenue',
+      };
+}
+
 class _Aggregate {
-  _Aggregate({required this.name});
+  _Aggregate({
+    required this.id,
+    required this.name,
+    this.categoryId = '',
+    this.unitPrice = 0,
+  });
+
+  final String id;
   final String name;
+  final String categoryId;
+  final double unitPrice;
   int count = 0;
   double total = 0;
 }

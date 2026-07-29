@@ -22,6 +22,7 @@ abstract final class EntitySerializers {
     return <String, dynamic>{
       'orderId': order.orderId,
       'branchId': order.branchId,
+      'branchName': order.branchName,
       'userId': order.userId,
       'userName': order.userName,
       'createdAt': order.createdAt.toIso8601String(),
@@ -47,6 +48,7 @@ abstract final class EntitySerializers {
     return OrderRecord(
       orderId: (json['orderId'] ?? '').toString(),
       branchId: (json['branchId'] ?? '').toString(),
+      branchName: (json['branchName'] ?? '').toString(),
       userId: (json['userId'] ?? '').toString(),
       userName: (json['userName'] ?? '').toString(),
       createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()) ??
@@ -89,6 +91,8 @@ abstract final class EntitySerializers {
       'timeSlot': ticket.timeSlot,
       'price': ticket.price,
       'status': ticket.status.name,
+      'branchId': ticket.branchId,
+      'sequenceNo': ticket.sequenceNo,
     };
   }
 
@@ -110,6 +114,9 @@ abstract final class EntitySerializers {
             status.name == (json['status'] ?? '').toString(),
         orElse: () => TicketStatus.valid,
       ),
+      branchId: (json['branchId'] ?? '').toString(),
+      sequenceNo:
+          int.tryParse((json['sequenceNo'] ?? '0').toString()) ?? 0,
     );
   }
 
@@ -208,6 +215,7 @@ abstract final class EntitySerializers {
       'openedAt': session.openedAt.toIso8601String(),
       'closedAt': session.closedAt.toIso8601String(),
       'notes': session.notes,
+      'saleAmount': session.saleAmount,
       'counts': session.counts
           .map(
             (DenominationCount c) => <String, dynamic>{
@@ -230,6 +238,7 @@ abstract final class EntitySerializers {
       closedAt: DateTime.tryParse((json['closedAt'] ?? '').toString()) ??
           DateTime.now(),
       notes: (json['notes'] ?? '').toString(),
+      saleAmount: double.tryParse((json['saleAmount'] ?? '0').toString()) ?? 0,
       counts: ((json['counts'] as List<dynamic>?) ?? const <dynamic>[])
           .whereType<Map>()
           .map(
@@ -283,6 +292,7 @@ abstract final class EntitySerializers {
       'category': item.category,
       'category_id': item.categoryId,
       'price': item.price,
+      'is_ticket': item.isTicket,
       'variant_list': item.variants
           .map(
             (FoodVariant v) => <String, dynamic>{

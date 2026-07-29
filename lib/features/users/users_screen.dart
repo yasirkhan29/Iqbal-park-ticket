@@ -92,9 +92,9 @@ class UsersScreen extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: alpha(Colors.white, 0.06),
+                        color: AppUi.fill(context),
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: alpha(Colors.white, 0.12)),
+                        border: Border.all(color: AppUi.border(context)),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -126,21 +126,21 @@ class UsersScreen extends StatelessWidget {
                                 Text(
                                   'Email: ${u.username}',
                                   style: TextStyle(
-                                    color: alpha(Colors.white, 0.82),
+                                    color: AppUi.ink(context),
                                   ),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
                                   'Role: ${u.displayRole}',
                                   style: TextStyle(
-                                    color: alpha(Colors.white, 0.82),
+                                    color: AppUi.ink(context),
                                   ),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
                                   'User ID: ${u.id}',
                                   style: TextStyle(
-                                    color: alpha(Colors.white, 0.68),
+                                    color: AppUi.muted(context),
                                     fontSize: 12,
                                   ),
                                 ),
@@ -148,7 +148,7 @@ class UsersScreen extends StatelessWidget {
                                 Text(
                                   'Branch: ${b.name}',
                                   style: TextStyle(
-                                    color: alpha(Colors.white, 0.68),
+                                    color: AppUi.muted(context),
                                     fontSize: 12,
                                   ),
                                 ),

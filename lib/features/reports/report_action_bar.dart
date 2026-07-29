@@ -103,20 +103,20 @@ class _ReportActionBarState extends State<ReportActionBar> {
                 padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
                 child: Row(
                   children: <Widget>[
-                    const Icon(Icons.description_outlined, color: Colors.white),
+                    Icon(Icons.description_outlined, color: AppUi.ink(ctx)),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         customized.title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                          color: AppUi.ink(ctx),
                         ),
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close, color: Colors.white),
+                      icon: Icon(Icons.close, color: AppUi.ink(ctx)),
                       onPressed: () => Navigator.of(ctx).pop(),
                     ),
                   ],
@@ -147,7 +147,7 @@ class _ReportActionBarState extends State<ReportActionBar> {
   @override
   Widget build(BuildContext context) {
     return ReportCard(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -162,53 +162,63 @@ class _ReportActionBarState extends State<ReportActionBar> {
                   )
                 : null,
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              GlassButton(
-                label: 'Generate Report',
-                icon: Icons.auto_awesome_outlined,
-                compact: true,
-                onPressed: _busy ? null : () => _run(_generate),
-              ),
-              _action(
-                icon: Icons.print_outlined,
-                label: 'Print',
-                onTap: () => _run((ReportDocument doc) async {
-                  await ReportExportService.printReport(doc);
-                  return null;
-                }),
-              ),
-              _action(
-                icon: Icons.picture_as_pdf_outlined,
-                label: 'PDF',
-                onTap: () => _run((ReportDocument doc) async {
-                  await ReportExportService.savePdf(doc);
-                  return 'PDF downloaded.';
-                }),
-              ),
-              _action(
-                icon: Icons.grid_on_outlined,
-                label: 'Excel',
-                onTap: () => _run((ReportDocument doc) async {
-                  await ReportExportService.saveExcel(doc);
-                  return 'Excel file downloaded.';
-                }),
-              ),
-              _action(
-                icon: Icons.share_outlined,
-                label: 'Share',
-                onTap: () => _run((ReportDocument doc) async {
-                  final bool shared =
-                      await ReportExportService.shareReport(doc);
-                  return shared
-                      ? null
-                      : 'Sharing unavailable – PDF downloaded instead.';
-                }),
-              ),
-            ],
+          const SizedBox(height: 10),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final bool narrow = constraints.maxWidth < 560;
+              final List<Widget> actions = <Widget>[
+                _action(
+                  icon: Icons.auto_awesome_outlined,
+                  label: narrow ? 'Generate' : 'Generate Report',
+                  primary: true,
+                  onTap: () => _run(_generate),
+                ),
+                _action(
+                  icon: Icons.print_outlined,
+                  label: 'Print',
+                  onTap: () => _run((ReportDocument doc) async {
+                    await ReportExportService.printReport(doc);
+                    return null;
+                  }),
+                ),
+                _action(
+                  icon: Icons.picture_as_pdf_outlined,
+                  label: 'PDF',
+                  onTap: () => _run((ReportDocument doc) async {
+                    await ReportExportService.savePdf(doc);
+                    return 'PDF downloaded.';
+                  }),
+                ),
+                _action(
+                  icon: Icons.grid_on_outlined,
+                  label: 'Excel',
+                  onTap: () => _run((ReportDocument doc) async {
+                    await ReportExportService.saveExcel(doc);
+                    return 'Excel file downloaded.';
+                  }),
+                ),
+                _action(
+                  icon: Icons.share_outlined,
+                  label: 'Share',
+                  onTap: () => _run((ReportDocument doc) async {
+                    final bool shared =
+                        await ReportExportService.shareReport(doc);
+                    return shared
+                        ? null
+                        : 'Sharing unavailable – PDF downloaded instead.';
+                  }),
+                ),
+              ];
+
+              return Row(
+                children: <Widget>[
+                  for (int i = 0; i < actions.length; i++) ...<Widget>[
+                    if (i > 0) const SizedBox(width: 6),
+                    Expanded(child: actions[i]),
+                  ],
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -219,12 +229,15 @@ class _ReportActionBarState extends State<ReportActionBar> {
     required IconData icon,
     required String label,
     required VoidCallback onTap,
+    bool primary = false,
   }) {
     return GlassButton(
       label: label,
       icon: icon,
       compact: true,
-      tone: GlassButtonTone.secondary,
+      expand: true,
+      height: 36,
+      tone: primary ? GlassButtonTone.primary : GlassButtonTone.secondary,
       onPressed: _busy ? null : onTap,
     );
   }

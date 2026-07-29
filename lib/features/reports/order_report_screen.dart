@@ -151,7 +151,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                     SizedBox(width: 88),
                   ],
                 ),
-                Divider(height: 18, color: alpha(Colors.white, 0.18)),
+                Divider(height: 18, color: AppUi.border(context)),
                 ...orders.map(_row),
               ],
             ],
@@ -215,7 +215,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: alpha(Colors.white, 0.06),
+                color: AppUi.fill(context),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Column(
@@ -247,7 +247,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
             ),
           ],
         ),
-        Divider(height: 1, color: alpha(Colors.white, 0.10)),
+        Divider(height: 1, color: AppUi.border(context)),
       ],
     );
   }
@@ -357,10 +357,10 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                     children: <Widget>[
                       Text(
                         'Edit ${o.orderId}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                          color: AppUi.ink(ctx),
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -369,11 +369,10 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                         decoration: InputDecoration(
                           labelText: 'Payment Method',
                           filled: true,
-                          fillColor: alpha(Colors.white, 0.06),
+                          fillColor: AppUi.fill(ctx),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(18),
-                            borderSide:
-                                BorderSide(color: alpha(Colors.white, 0.12)),
+                            borderSide: BorderSide(color: AppUi.border(ctx)),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(18),
@@ -397,11 +396,11 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                         },
                       ),
                       const SizedBox(height: 14),
-                      const Text(
+                      Text(
                         'Items',
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          color: Colors.white,
+                          color: AppUi.ink(ctx),
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -414,15 +413,15 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                               Expanded(
                                 child: Text(
                                   l.itemName,
-                                  style: const TextStyle(color: Colors.white),
+                                  style: TextStyle(color: AppUi.ink(ctx)),
                                 ),
                               ),
                               IconButton(
                                 visualDensity: VisualDensity.compact,
-                                icon: const Icon(
+                                icon: Icon(
                                   Icons.remove_circle_outline,
                                   size: 20,
-                                  color: Colors.white,
+                                  color: AppUi.ink(ctx),
                                 ),
                                 onPressed: qty > 0
                                     ? () => setDialogState(
@@ -435,18 +434,18 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                                 child: Text(
                                   '$qty',
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontWeight: FontWeight.w700,
-                                    color: Colors.white,
+                                    color: AppUi.ink(ctx),
                                   ),
                                 ),
                               ),
                               IconButton(
                                 visualDensity: VisualDensity.compact,
-                                icon: const Icon(
+                                icon: Icon(
                                   Icons.add_circle_outline,
                                   size: 20,
-                                  color: Colors.white,
+                                  color: AppUi.ink(ctx),
                                 ),
                                 onPressed: () => setDialogState(
                                   () => quantities[l.itemId] = qty + 1,
@@ -457,7 +456,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                                 child: Text(
                                   'PKR ${(l.unitPrice * qty).toStringAsFixed(0)}',
                                   textAlign: TextAlign.right,
-                                  style: const TextStyle(color: Colors.white),
+                                  style: TextStyle(color: AppUi.ink(ctx)),
                                 ),
                               ),
                             ],

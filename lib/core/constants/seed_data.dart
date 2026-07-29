@@ -346,16 +346,15 @@ class SeedData {
     logoAssetPath: 'lib/assets/logoofpark.jpg',
   );
 
-  /// Cash denominations used at closing. Ordered from largest to smallest.
+  /// Cash denominations used at closing (PKR notes).
   static const List<Denomination> denominations = <Denomination>[
-    Denomination(value: 5000, label: 'Rs 5000'),
-    Denomination(value: 1000, label: 'Rs 1000'),
-    Denomination(value: 500, label: 'Rs 500'),
-    Denomination(value: 100, label: 'Rs 100'),
-    Denomination(value: 50, label: 'Rs 50'),
-    Denomination(value: 20, label: 'Rs 20'),
-    Denomination(value: 10, label: 'Rs 10'),
-    Denomination(value: 5, label: 'Rs 5'),
+    Denomination(value: 10, label: '10'),
+    Denomination(value: 20, label: '20'),
+    Denomination(value: 50, label: '50'),
+    Denomination(value: 100, label: '100'),
+    Denomination(value: 500, label: '500'),
+    Denomination(value: 1000, label: '1000'),
+    Denomination(value: 5000, label: '5000'),
   ];
 
   /// Legacy rides used by the old Booking / Rides / Park Tickets screens.

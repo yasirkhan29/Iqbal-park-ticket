@@ -10,6 +10,8 @@ class TicketRecord {
     required this.timeSlot,
     required this.price,
     required this.status,
+    this.branchId = '',
+    this.sequenceNo = 0,
   });
 
   final String ticketId;
@@ -21,6 +23,12 @@ class TicketRecord {
   final double price;
   final TicketStatus status;
 
+  /// Branch that issued this ticket (for per-branch sequences).
+  final String branchId;
+
+  /// Monotonic per-branch sequence number (1, 2, 3…).
+  final int sequenceNo;
+
   TicketRecord copyWith({TicketStatus? status}) {
     return TicketRecord(
       ticketId: ticketId,
@@ -31,6 +39,8 @@ class TicketRecord {
       timeSlot: timeSlot,
       price: price,
       status: status ?? this.status,
+      branchId: branchId,
+      sequenceNo: sequenceNo,
     );
   }
 }
