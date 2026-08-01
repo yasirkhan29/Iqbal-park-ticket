@@ -6,6 +6,7 @@ import '../../models/booking_record.dart';
 import '../../models/branch.dart';
 import '../../models/closing_session.dart';
 import '../../models/food_menu_item.dart';
+import '../../models/item.dart';
 import '../../models/order_record.dart';
 import '../../models/remote_user.dart';
 import '../../models/report_entry.dart';
@@ -33,6 +34,7 @@ class HiveLocalStore {
   Box<dynamic> get _outbox => HiveDatabase.box(HiveBoxes.syncOutbox);
   Box<dynamic> get _meta => HiveDatabase.box(HiveBoxes.meta);
   Box<dynamic> get _branches => HiveDatabase.box(HiveBoxes.branches);
+  Box<dynamic> get _items => HiveDatabase.box(HiveBoxes.items);
 
   // --- Branches -----------------------------------------------------------
 
@@ -58,6 +60,38 @@ class HiveLocalStore {
 
   Future<void> deleteBranch(String branchId) async {
     await _branches.delete(branchId);
+  }
+
+  // --- Catalog items ------------------------------------------------------
+
+  List<Item> loadItems() {
+    final List<Item> result = <Item>[];
+    for (final dynamic value in _items.values) {
+      if (value is! Map) continue;
+      try {
+        result.add(
+          EntitySerializers.itemFromJson(Map<String, dynamic>.from(value)),
+        );
+      } catch (error) {
+        debugPrint('HiveLocalStore.loadItems skip: $error');
+      }
+    }
+    return result;
+  }
+
+  Future<void> saveItem(Item item) async {
+    await _items.put(item.id, EntitySerializers.itemToJson(item));
+  }
+
+  Future<void> saveItems(List<Item> items) async {
+    await _items.clear();
+    for (final Item item in items) {
+      await _items.put(item.id, EntitySerializers.itemToJson(item));
+    }
+  }
+
+  Future<void> deleteItem(String itemId) async {
+    await _items.delete(itemId);
   }
 
   // --- Orders -------------------------------------------------------------
@@ -337,5 +371,12 @@ class HiveLocalStore {
 
   Future<void> markRidesSeeded() async {
     await _meta.put('rides_seeded', true);
+  }
+
+  bool itemsSeededForUser(String userId) =>
+      _meta.get('items_seeded_$userId') == true;
+
+  Future<void> markItemsSeededForUser(String userId) async {
+    await _meta.put('items_seeded_$userId', true);
   }
 }

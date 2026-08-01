@@ -4,6 +4,7 @@ enum AppSection {
   dashboard,
   // New flow (server-driven)
   order,
+  foodPos,
   // Legacy flow (still available)
   parkTickets,
   rides,
@@ -60,7 +61,8 @@ extension PaymentMethodX on PaymentMethod {
 extension AppSectionX on AppSection {
   String get label => switch (this) {
         AppSection.dashboard => 'Dashboard',
-        AppSection.order => 'Order',
+        AppSection.order => 'Ticket Booking',
+        AppSection.foodPos => 'Food POS',
         AppSection.orderReport => 'Order Report',
         AppSection.summaryReport => 'Summary Report',
         AppSection.closingReport => 'Closing Report',
@@ -79,7 +81,8 @@ extension AppSectionX on AppSection {
 
   IconData get icon => switch (this) {
         AppSection.dashboard => Icons.dashboard_outlined,
-        AppSection.order => Icons.point_of_sale_outlined,
+        AppSection.order => Icons.confirmation_number_outlined,
+        AppSection.foodPos => Icons.restaurant_menu,
         AppSection.orderReport => Icons.receipt_long_outlined,
         AppSection.summaryReport => Icons.pie_chart_outline,
         AppSection.closingReport => Icons.savings_outlined,
@@ -95,4 +98,21 @@ extension AppSectionX on AppSection {
         AppSection.branches => Icons.store_outlined,
         AppSection.settings => Icons.settings_outlined,
       };
+
+  /// Sections hidden from the side menu / drawer.
+  bool get showInMenu => switch (this) {
+        AppSection.booking ||
+        AppSection.rides ||
+        AppSection.verify ||
+        AppSection.parkTickets ||
+        AppSection.categories ||
+        AppSection.branches ||
+        AppSection.history =>
+          false,
+        _ => true,
+      };
+
+  static List<AppSection> get menuSections => AppSection.values
+      .where((AppSection section) => section.showInMenu)
+      .toList();
 }

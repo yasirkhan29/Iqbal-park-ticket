@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/services/report_export_service.dart';
 import '../../core/utils/formatters.dart';
@@ -10,6 +11,7 @@ import '../../providers/app_controller.dart';
 import 'report_action_bar.dart';
 import 'report_filters.dart';
 import 'report_layout.dart';
+import 'report_shell_bridge.dart';
 
 /// Summary Report – aggregated numbers by item, category and payment method.
 class SummaryReportScreen extends StatefulWidget {
@@ -58,6 +60,33 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
       return true;
     }).toList();
   }
+
+  /// Date / branch / user filters only — always includes every payment method
+  /// so the Cash receipt block stays complete even if payment filter is set.
+  List<OrderRecord> get _ordersInWindow {
+    final DateTime from =
+        DateTime(_filters.from.year, _filters.from.month, _filters.from.day);
+    final DateTime to = DateTime(
+      _filters.to.year,
+      _filters.to.month,
+      _filters.to.day,
+      23,
+      59,
+      59,
+    );
+    return widget.controller.orders.where((OrderRecord o) {
+      if (o.createdAt.isBefore(from) || o.createdAt.isAfter(to)) return false;
+      if (_filters.branchId != null && o.branchId != _filters.branchId) {
+        return false;
+      }
+      if (_filters.userId != null && o.userId != _filters.userId) return false;
+      return true;
+    }).toList();
+  }
+
+  List<OrderRecord> get _ordersForCashSummary => _ordersInWindow
+      .where((OrderRecord o) => o.paymentMethod == PaymentMethod.cash)
+      .toList();
 
   List<_Aggregate> _aggregateItems(List<OrderRecord> orders) {
     final Map<String, _Aggregate> byItem = <String, _Aggregate>{};
@@ -180,6 +209,7 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool showFilters = context.watch<ReportShellBridge>().showFilters;
     final List<OrderRecord> orders = _orders;
     final List<_Aggregate> itemList = _aggregateItems(orders);
     final List<_Aggregate> catList = _aggregateCategories(orders);
@@ -193,19 +223,21 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
       children: <Widget>[
         const ReportPageHeader(
           title: 'Summary Report',
-          subtitle: 'Aggregated sales by item, category and payment method.',
+          subtitle:
+              'Your sales only — Cash receipt summary, plus totals by item, category and payment method.',
           icon: Icons.pie_chart_outline,
         ),
-        ReportFilterBar(
-          filters: _filters,
-          onChanged: (ReportFilterState s) => setState(() => _filters = s),
-          branches: widget.controller.branches,
-          users: widget.controller.users,
-          categories: widget.controller.categories,
-          items: widget.controller.items,
-          paymentLabels:
-              PaymentMethod.values.map((PaymentMethod m) => m.label).toList(),
-        ),
+        if (showFilters)
+          ReportFilterBar(
+            filters: _filters,
+            onChanged: (ReportFilterState s) => setState(() => _filters = s),
+            branches: widget.controller.branches,
+            users: widget.controller.users,
+            categories: widget.controller.categories,
+            items: widget.controller.items,
+            paymentLabels:
+                PaymentMethod.values.map((PaymentMethod m) => m.label).toList(),
+          ),
         ReportCard(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
@@ -263,11 +295,248 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
           defaultType: 'Summary',
           totalAmount: grandTotal,
           totalTickets: grandTickets,
+          supportsFilters: true,
+        ),
+        _cashReceiptSummary(
+          context,
+          _ordersForCashSummary,
+          _ordersInWindow.fold<double>(
+            0,
+            (double a, OrderRecord o) => a + o.total,
+          ),
         ),
         _summaryTable(context, 'By Item', itemList, grandTotal),
         _summaryTable(context, 'By Category', catList, grandTotal),
         _summaryTable(context, 'By Payment Method', payList, grandTotal),
       ],
+    );
+  }
+
+  /// Full Cash receipt-style breakdown (always Cash-only, independent of
+  /// payment-method filter).
+  Widget _cashReceiptSummary(
+    BuildContext context,
+    List<OrderRecord> cashOrders,
+    double filteredGrandTotal,
+  ) {
+    final String cashLabel = PaymentMethod.cash.label;
+    final double cashTotal =
+        cashOrders.fold<double>(0, (double a, OrderRecord o) => a + o.total);
+    final int cashTickets =
+        cashOrders.fold<int>(0, (int a, OrderRecord o) => a + o.ticketCount);
+    final List<_Aggregate> cashItems = _aggregateItems(cashOrders);
+    final double cashShare =
+        filteredGrandTotal == 0 ? 0 : cashTotal / filteredGrandTotal * 100;
+
+    return ReportCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          ReportSectionTitle(
+            title: 'Cash Receipt Summary',
+            subtitle: cashOrders.isEmpty
+                ? 'No Cash payments in selected filters'
+                : '${cashOrders.length} Cash receipts · ${cashShare.toStringAsFixed(1)}% of filtered sales',
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: <Widget>[
+              _cashStatChip(
+                context,
+                'Cash Total',
+                'PKR ${cashTotal.toStringAsFixed(0)}',
+                Icons.payments_outlined,
+                const Color(0xFF2ED47A),
+              ),
+              _cashStatChip(
+                context,
+                'Cash Tickets',
+                '$cashTickets',
+                Icons.confirmation_number_outlined,
+                const Color(0xFFFFB155),
+              ),
+              _cashStatChip(
+                context,
+                'Cash Orders',
+                '${cashOrders.length}',
+                Icons.receipt_long_outlined,
+                const Color(0xFF5CD6FF),
+              ),
+              _cashStatChip(
+                context,
+                'Method',
+                cashLabel,
+                Icons.account_balance_wallet_outlined,
+                const Color(0xFFAF7CFF),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (cashOrders.isEmpty)
+            const ReportEmptyState(
+              message: 'No Cash receipts for the selected filters.',
+              icon: Icons.payments_outlined,
+            )
+          else ...<Widget>[
+            Text(
+              'Items sold on Cash',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                color: AppUi.ink(context),
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Row(
+              children: <Widget>[
+                ReportTh('Sr', flex: 1),
+                ReportTh('Item', flex: 4),
+                ReportTh('Qty', flex: 1),
+                ReportTh('Total', end: true, flex: 2),
+              ],
+            ),
+            Divider(height: 16, color: AppUi.border(context)),
+            ...cashItems.asMap().entries.map((MapEntry<int, _Aggregate> e) {
+              final _Aggregate a = e.value;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      flex: 1,
+                      child: Text(
+                        '${e.key + 1}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 4,
+                      child: Text(
+                        a.name,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    Expanded(flex: 1, child: Text('${a.count}')),
+                    Expanded(
+                      flex: 2,
+                      child: Text(
+                        'PKR ${a.total.toStringAsFixed(0)}',
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+            const SizedBox(height: 12),
+            Text(
+              'Cash receipts',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                color: AppUi.ink(context),
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Row(
+              children: <Widget>[
+                ReportTh('Receipt', flex: 2),
+                ReportTh('Time', flex: 2),
+                ReportTh('Tickets', flex: 1),
+                ReportTh('Amount', end: true, flex: 2),
+              ],
+            ),
+            Divider(height: 16, color: AppUi.border(context)),
+            ...cashOrders.take(50).map((OrderRecord o) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      flex: 2,
+                      child: Text(
+                        o.orderId,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Text(formatDateTime(o.createdAt)),
+                    ),
+                    Expanded(flex: 1, child: Text('${o.ticketCount}')),
+                    Expanded(
+                      flex: 2,
+                      child: Text(
+                        'PKR ${o.total.toStringAsFixed(0)}',
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+            if (cashOrders.length > 50)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'Showing first 50 of ${cashOrders.length} Cash receipts.',
+                  style: TextStyle(color: AppUi.muted(context), fontSize: 12),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _cashStatChip(
+    BuildContext context,
+    String label,
+    String value,
+    IconData icon,
+    Color accent,
+  ) {
+    return Container(
+      width: 160,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        color: alpha(accent, 0.10),
+        border: Border.all(color: alpha(accent, 0.28)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(icon, size: 16, color: accent),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppUi.muted(context),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: AppUi.ink(context),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -297,6 +566,11 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
       );
     }
 
+    final List<OrderRecord> cashOrders = _ordersForCashSummary;
+    final double cashTotal =
+        cashOrders.fold<double>(0, (double a, OrderRecord o) => a + o.total);
+    final List<_Aggregate> cashItems = _aggregateItems(cashOrders);
+
     return ReportDocument(
       title: 'Summary Report',
       subtitle:
@@ -305,8 +579,36 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
         ReportStat('Total Sales', 'PKR ${grandTotal.toStringAsFixed(0)}'),
         ReportStat('Tickets Sold', '$grandTickets'),
         ReportStat('Orders', '${orders.length}'),
+        ReportStat('Cash Total', 'PKR ${cashTotal.toStringAsFixed(0)}'),
+        ReportStat('Cash Orders', '${cashOrders.length}'),
       ],
       sections: <ReportTableSection>[
+        ReportTableSection(
+          title: 'Cash Receipt Summary — Items',
+          headers: const <String>['Sr', 'Item', 'Qty', 'Total (PKR)'],
+          rows: <List<String>>[
+            for (int i = 0; i < cashItems.length; i++)
+              <String>[
+                '${i + 1}',
+                cashItems[i].name,
+                '${cashItems[i].count}',
+                cashItems[i].total.toStringAsFixed(0),
+              ],
+          ],
+        ),
+        ReportTableSection(
+          title: 'Cash Receipts',
+          headers: const <String>['Receipt', 'Time', 'Tickets', 'Amount (PKR)'],
+          rows: <List<String>>[
+            for (final OrderRecord o in cashOrders.take(100))
+              <String>[
+                o.orderId,
+                formatDateTime(o.createdAt),
+                '${o.ticketCount}',
+                o.total.toStringAsFixed(0),
+              ],
+          ],
+        ),
         section('By Item', _aggregateItems(orders)),
         section('By Category', _aggregateCategories(orders)),
         section('By Payment Method', _aggregatePayments(orders)),

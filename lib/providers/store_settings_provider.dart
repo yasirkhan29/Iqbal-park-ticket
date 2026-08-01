@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../core/services/hive_local_store.dart';
-import '../core/services/lan_connectivity_service.dart';
 import '../core/services/store_settings_service.dart';
 import '../models/store_settings.dart';
 
@@ -9,14 +8,11 @@ class StoreSettingsProvider extends ChangeNotifier {
   StoreSettingsProvider({
     StoreSettingsService? service,
     required HiveLocalStore store,
-    required LanConnectivityService connectivity,
   })  : _service = service ?? StoreSettingsService(),
-        _store = store,
-        _connectivity = connectivity;
+        _store = store;
 
   final StoreSettingsService _service;
   final HiveLocalStore _store;
-  final LanConnectivityService _connectivity;
 
   StoreSettings? _settings;
   bool _isLoading = false;
@@ -49,17 +45,12 @@ class StoreSettingsProvider extends ChangeNotifier {
     }
 
     try {
-      final bool online =
-          _connectivity.lanAvailable || await _connectivity.checkNow();
-      if (!online) {
-        _hasLoaded = true;
-        return;
-      }
-
+      // Always hit cloud POS: {posBaseUrl}/mobile/settinginfo
       _settings = await _service.fetchSettings();
       await _store.saveSettings(_settings!);
       _servedFromCache = false;
       _hasLoaded = true;
+      _error = null;
     } catch (error, stackTrace) {
       debugPrint('StoreSettingsProvider.load failed: $error');
       debugPrintStack(stackTrace: stackTrace);

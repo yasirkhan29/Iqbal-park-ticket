@@ -32,6 +32,16 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _loading = false;
 
   @override
+  void initState() {
+    super.initState();
+    // Pull logo + store_name from {posBaseUrl}/mobile/settinginfo
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<StoreSettingsProvider>().load(force: true);
+    });
+  }
+
+  @override
   void dispose() {
     _user.dispose();
     _pass.dispose();
@@ -350,7 +360,30 @@ class _BrandLogo extends StatelessWidget {
             child: Image.network(
               settings.logoUrl,
               fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => _fallbackLogo(context, width: width),
+              filterQuality: FilterQuality.medium,
+              loadingBuilder: (
+                BuildContext context,
+                Widget child,
+                ImageChunkEvent? progress,
+              ) {
+                if (progress == null) return child;
+                return Center(
+                  child: SizedBox(
+                    width: size * 0.35,
+                    height: size * 0.35,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppUi.accent,
+                      value: progress.expectedTotalBytes != null
+                          ? progress.cumulativeBytesLoaded /
+                              progress.expectedTotalBytes!
+                          : null,
+                    ),
+                  ),
+                );
+              },
+              errorBuilder: (_, __, ___) =>
+                  _fallbackLogo(context, width: width),
             ),
           ),
         ),

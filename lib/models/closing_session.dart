@@ -14,6 +14,7 @@ class ClosingSession {
     required this.closedAt,
     required this.counts,
     required this.notes,
+    this.otherAmounts = const <double>[],
     this.saleAmount = 0.0,
   });
 
@@ -24,11 +25,18 @@ class ClosingSession {
   final DateTime openedAt;
   final DateTime closedAt;
   final List<DenominationCount> counts;
+
+  /// Free-form "Other" cash amounts entered at closing (coins, vouchers, etc.).
+  final List<double> otherAmounts;
   final String notes;
   final double saleAmount;
 
+  double get otherTotal =>
+      otherAmounts.fold<double>(0, (double sum, double a) => sum + a);
+
   double get countedTotal =>
-      counts.fold<double>(0, (double sum, DenominationCount c) => sum + c.total);
+      counts.fold<double>(0, (double sum, DenominationCount c) => sum + c.total) +
+      otherTotal;
 
   int get totalNoteCount =>
       counts.fold<int>(0, (int sum, DenominationCount c) => sum + c.count);

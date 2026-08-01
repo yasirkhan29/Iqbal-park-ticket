@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/utils/formatters.dart';
 import '../../core/widgets/glass_button.dart';
 import '../../core/widgets/glass_feedback.dart';
 import '../../core/widgets/shared_widgets.dart';
@@ -13,12 +14,16 @@ class ReportFormResult {
     required this.type,
     required this.periodLabel,
     required this.notes,
+    this.from,
+    this.to,
   });
 
   final String title;
   final String type;
   final String periodLabel;
   final String notes;
+  final DateTime? from;
+  final DateTime? to;
 }
 
 const List<String> kReportTypes = <String>[
@@ -31,6 +36,13 @@ const List<String> kReportTypes = <String>[
   'Operations',
 ];
 
+String _periodLabel(DateTime from, DateTime to) {
+  final String a = formatShortDate(from);
+  final String b = formatShortDate(to);
+  if (a == b) return a;
+  return '$a → $b';
+}
+
 /// Shared create / edit form used by Generate Report and Saved Reports.
 Future<ReportFormResult?> showReportFormDialog(
   BuildContext context, {
@@ -41,6 +53,9 @@ Future<ReportFormResult?> showReportFormDialog(
   String initialPeriod = '',
   String initialNotes = '',
   String submitLabel = 'Generate & Save',
+  bool openDatePickerOnOpen = false,
+  DateTime? initialFrom,
+  DateTime? initialTo,
 }) {
   return showDialog<ReportFormResult>(
     context: context,
@@ -54,6 +69,9 @@ Future<ReportFormResult?> showReportFormDialog(
         initialPeriod: initialPeriod,
         initialNotes: initialNotes,
         submitLabel: submitLabel,
+        openDatePickerOnOpen: openDatePickerOnOpen,
+        initialFrom: initialFrom,
+        initialTo: initialTo,
       );
     },
   );
@@ -68,6 +86,9 @@ class _ReportFormDialog extends StatefulWidget {
     required this.initialPeriod,
     required this.initialNotes,
     required this.submitLabel,
+    required this.openDatePickerOnOpen,
+    this.initialFrom,
+    this.initialTo,
   });
 
   final String dialogTitle;
@@ -77,6 +98,9 @@ class _ReportFormDialog extends StatefulWidget {
   final String initialPeriod;
   final String initialNotes;
   final String submitLabel;
+  final bool openDatePickerOnOpen;
+  final DateTime? initialFrom;
+  final DateTime? initialTo;
 
   @override
   State<_ReportFormDialog> createState() => _ReportFormDialogState();
@@ -84,35 +108,76 @@ class _ReportFormDialog extends StatefulWidget {
 
 class _ReportFormDialogState extends State<_ReportFormDialog> {
   late final TextEditingController _titleController;
-  late final TextEditingController _periodController;
   late final TextEditingController _notesController;
   late String _type;
+  late DateTime _from;
+  late DateTime _to;
+  bool _autoPickChain = false;
 
   @override
   void initState() {
     super.initState();
     _titleController = TextEditingController(text: widget.initialTitle);
-    _periodController = TextEditingController(text: widget.initialPeriod);
     _notesController = TextEditingController(text: widget.initialNotes);
     _type = kReportTypes.contains(widget.initialType)
         ? widget.initialType
         : 'Daily';
+    final DateTime now = DateTime.now();
+    _from = widget.initialFrom ??
+        DateTime(now.year, now.month, now.day)
+            .subtract(const Duration(days: 7));
+    _to = widget.initialTo ?? DateTime(now.year, now.month, now.day);
+
+    if (widget.openDatePickerOnOpen) {
+      _autoPickChain = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _pickDate(isFrom: true);
+      });
+    }
   }
 
   @override
   void dispose() {
     _titleController.dispose();
-    _periodController.dispose();
     _notesController.dispose();
     super.dispose();
   }
 
+  Future<void> _pickDate({required bool isFrom}) async {
+    final DateTime initial = isFrom ? _from : _to;
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 1)),
+      helpText: isFrom ? 'Select start date' : 'Select end date',
+    );
+    if (picked == null || !mounted) {
+      _autoPickChain = false;
+      return;
+    }
+    setState(() {
+      if (isFrom) {
+        _from = picked;
+        if (_to.isBefore(_from)) _to = _from;
+      } else {
+        _to = picked;
+        if (_from.isAfter(_to)) _from = _to;
+      }
+    });
+    // On Generate/Add: after From, open To once.
+    if (isFrom && _autoPickChain) {
+      _autoPickChain = false;
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      if (mounted) await _pickDate(isFrom: false);
+    }
+  }
+
   void _submit() {
-    if (_titleController.text.trim().isEmpty ||
-        _periodController.text.trim().isEmpty) {
+    if (_titleController.text.trim().isEmpty) {
       showGlassSnackBar(
         context,
-        'Please fill Report Title and Period.',
+        'Please fill Report Title.',
         error: true,
       );
       return;
@@ -121,8 +186,46 @@ class _ReportFormDialogState extends State<_ReportFormDialog> {
       ReportFormResult(
         title: _titleController.text.trim(),
         type: _type,
-        periodLabel: _periodController.text.trim(),
+        periodLabel: _periodLabel(_from, _to),
         notes: _notesController.text.trim(),
+        from: _from,
+        to: _to,
+      ),
+    );
+  }
+
+  Widget _dateTile({
+    required String label,
+    required DateTime value,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: label,
+            filled: true,
+            fillColor: AppUi.fill(context),
+            prefixIcon: const Icon(Icons.calendar_today_outlined, size: 18),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(18),
+              borderSide: BorderSide(color: AppUi.border(context)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(18),
+              borderSide: const BorderSide(color: Color(0xFF2ED47A)),
+            ),
+          ),
+          child: Text(
+            formatShortDate(value),
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: AppUi.ink(context),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -171,8 +274,7 @@ class _ReportFormDialogState extends State<_ReportFormDialog> {
                     fillColor: AppUi.fill(context),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(18),
-                      borderSide:
-                          BorderSide(color: AppUi.border(context)),
+                      borderSide: BorderSide(color: AppUi.border(context)),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(18),
@@ -195,10 +297,37 @@ class _ReportFormDialogState extends State<_ReportFormDialog> {
                   },
                 ),
                 const SizedBox(height: 12),
-                GlassTextField(
-                  controller: _periodController,
-                  label: 'Period / Date Range *',
-                  icon: Icons.date_range_outlined,
+                Text(
+                  'Period / Date Range *',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppUi.muted(context),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: <Widget>[
+                    _dateTile(
+                      label: 'From',
+                      value: _from,
+                      onTap: () => _pickDate(isFrom: true),
+                    ),
+                    const SizedBox(width: 12),
+                    _dateTile(
+                      label: 'To',
+                      value: _to,
+                      onTap: () => _pickDate(isFrom: false),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _periodLabel(_from, _to),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppUi.muted(context),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 GlassTextField(
@@ -256,6 +385,7 @@ Future<void> showCreateReportForm(
     initialPeriod: initialPeriod,
     initialNotes: initialNotes,
     submitLabel: 'Save Report',
+    openDatePickerOnOpen: true,
   );
   if (result == null) return;
   controller.addReport(

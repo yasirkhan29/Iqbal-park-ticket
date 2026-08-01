@@ -123,6 +123,7 @@ class _CashCountDialog extends StatefulWidget {
 class _CashCountDialogState extends State<_CashCountDialog> {
   late final Map<int, TextEditingController> _ctrls;
   late final TextEditingController _notesCtrl;
+  final List<TextEditingController> _otherCtrls = <TextEditingController>[];
 
   @override
   void initState() {
@@ -132,6 +133,7 @@ class _CashCountDialogState extends State<_CashCountDialog> {
         d.value: TextEditingController(text: '0'),
     };
     _notesCtrl = TextEditingController();
+    _otherCtrls.add(TextEditingController());
   }
 
   @override
@@ -139,8 +141,35 @@ class _CashCountDialogState extends State<_CashCountDialog> {
     for (final TextEditingController c in _ctrls.values) {
       c.dispose();
     }
+    for (final TextEditingController c in _otherCtrls) {
+      c.dispose();
+    }
     _notesCtrl.dispose();
     super.dispose();
+  }
+
+  List<double> _otherAmounts() {
+    return _otherCtrls
+        .map((TextEditingController c) => double.tryParse(c.text) ?? 0)
+        .where((double v) => v > 0)
+        .toList();
+  }
+
+  void _addOtherRow() {
+    setState(() {
+      _otherCtrls.add(TextEditingController());
+    });
+  }
+
+  void _removeOtherRow(int index) {
+    if (_otherCtrls.length <= 1) {
+      _otherCtrls[0].clear();
+      setState(() {});
+      return;
+    }
+    setState(() {
+      _otherCtrls.removeAt(index).dispose();
+    });
   }
 
   List<_DenomRow> _buildRows() {
@@ -152,6 +181,16 @@ class _CashCountDialogState extends State<_CashCountDialog> {
           value: d.value,
           quantity: qty,
           amount: (d.value * qty).toDouble(),
+        ),
+      );
+    }
+    for (final double amount in _otherAmounts()) {
+      rows.add(
+        _DenomRow(
+          value: 0,
+          quantity: 1,
+          amount: amount,
+          label: 'Other',
         ),
       );
     }
@@ -168,17 +207,28 @@ class _CashCountDialogState extends State<_CashCountDialog> {
     required double total,
     ClosingSession? session,
   }) {
-    final List<_DenomRow> printRows = session == null
-        ? rows
-        : session.counts
-            .map(
-              (DenominationCount c) => _DenomRow(
-                value: c.value,
-                quantity: c.count,
-                amount: c.total,
-              ),
-            )
-            .toList();
+    final List<_DenomRow> printRows;
+    if (session == null) {
+      printRows = rows;
+    } else {
+      printRows = <_DenomRow>[
+        ...session.counts.map(
+          (DenominationCount c) => _DenomRow(
+            value: c.value,
+            quantity: c.count,
+            amount: c.total,
+          ),
+        ),
+        ...session.otherAmounts.map(
+          (double amount) => _DenomRow(
+            value: 0,
+            quantity: 1,
+            amount: amount,
+            label: 'Other',
+          ),
+        ),
+      ];
+    }
     return _buildClosingDocument(
       settings: widget.settings,
       operatorName: session?.userName ?? widget.operatorName,
@@ -217,6 +267,7 @@ class _CashCountDialogState extends State<_CashCountDialog> {
     // notify: false — do not rebuild AppShell under this dialog.
     final ClosingSession session = widget.controller.recordClosing(
       counts: counts,
+      otherAmounts: _otherAmounts(),
       notes: _notesCtrl.text.trim(),
       notify: false,
     );
@@ -243,6 +294,7 @@ class _CashCountDialogState extends State<_CashCountDialog> {
     final List<_DenomRow> rows = _buildRows();
     final double countedTotal = _totalOf(rows);
     final String dateLabel = formatDateTime(DateTime.now());
+    final int denomCount = widget.controller.denominations.length;
 
     return GlassPane(
       padding: const EdgeInsets.all(18),
@@ -330,19 +382,32 @@ class _CashCountDialogState extends State<_CashCountDialog> {
             const SizedBox(height: 4),
             Expanded(
               child: ListView.separated(
-                itemCount: widget.controller.denominations.length,
+                itemCount: denomCount + 1 + _otherCtrls.length,
                 separatorBuilder: (_, __) => Divider(
                   height: 1,
                   color: AppUi.border(context),
                 ),
                 itemBuilder: (BuildContext context, int index) {
-                  final Denomination d =
-                      widget.controller.denominations[index];
-                  return _DenomInputRow(
-                    denomination: d,
-                    controller: _ctrls[d.value]!,
-                    amount: rows[index].amount,
+                  if (index < denomCount) {
+                    final Denomination d =
+                        widget.controller.denominations[index];
+                    return _DenomInputRow(
+                      denomination: d,
+                      controller: _ctrls[d.value]!,
+                      amount: rows[index].amount,
+                      onChanged: () => setState(() {}),
+                    );
+                  }
+                  if (index == denomCount) {
+                    return _OtherSectionHeader(onAdd: _addOtherRow);
+                  }
+                  final int otherIndex = index - denomCount - 1;
+                  return _OtherInputRow(
+                    controller: _otherCtrls[otherIndex],
+                    canRemove: _otherCtrls.length > 1 ||
+                        (_otherCtrls[otherIndex].text.isNotEmpty),
                     onChanged: () => setState(() {}),
+                    onRemove: () => _removeOtherRow(otherIndex),
                   );
                 },
               ),
@@ -444,11 +509,15 @@ class _DenomRow {
     required this.value,
     required this.quantity,
     required this.amount,
+    this.label,
   });
 
   final int value;
   final int quantity;
   final double amount;
+  final String? label;
+
+  String get displayLabel => label ?? value.toString();
 }
 
 ReportDocument _buildClosingDocument({
@@ -481,8 +550,8 @@ ReportDocument _buildClosingDocument({
         rows: <List<String>>[
           ...rows.map(
             (_DenomRow r) => <String>[
-              r.value.toString(),
-              r.quantity.toString(),
+              r.displayLabel,
+              r.label != null ? '' : r.quantity.toString(),
               r.amount.toStringAsFixed(0),
             ],
           ),
@@ -668,6 +737,152 @@ class _DenomInputRow extends StatelessWidget {
                 fontWeight: FontWeight.w700,
                 color: AppUi.ink(context),
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OtherSectionHeader extends StatelessWidget {
+  const _OtherSectionHeader({required this.onAdd});
+
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              'Other',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                color: AppUi.ink(context),
+              ),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: onAdd,
+            icon: const Icon(Icons.add, size: 18, color: AppUi.accent),
+            label: const Text(
+              'Add',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppUi.accent,
+              ),
+            ),
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OtherInputRow extends StatelessWidget {
+  const _OtherInputRow({
+    required this.controller,
+    required this.onChanged,
+    required this.onRemove,
+    required this.canRemove,
+  });
+
+  final TextEditingController controller;
+  final VoidCallback onChanged;
+  final VoidCallback onRemove;
+  final bool canRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final double amount = double.tryParse(controller.text) ?? 0;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            flex: 2,
+            child: Text(
+              'Other',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppUi.muted(context),
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 3,
+            child: TextField(
+              controller: controller,
+              keyboardType: TextInputType.number,
+              inputFormatters: <TextInputFormatter>[
+                FilteringTextInputFormatter.digitsOnly,
+              ],
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppUi.ink(context),
+              ),
+              onChanged: (_) => onChanged(),
+              decoration: InputDecoration(
+                hintText: 'Amount',
+                hintStyle: TextStyle(color: AppUi.muted(context)),
+                isDense: true,
+                filled: true,
+                fillColor: AppUi.fill(context),
+                contentPadding: const EdgeInsets.symmetric(
+                  vertical: 8,
+                  horizontal: 6,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: AppUi.border(context)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(
+                    color: AppUi.accent,
+                    width: 1.5,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: <Widget>[
+                Flexible(
+                  child: Text(
+                    amount.toStringAsFixed(0),
+                    textAlign: TextAlign.right,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AppUi.ink(context),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: 'Remove',
+                  icon: Icon(
+                    Icons.remove_circle_outline,
+                    color: canRemove
+                        ? const Color(0xFFFF6B6B)
+                        : AppUi.muted(context),
+                    size: 20,
+                  ),
+                  onPressed: canRemove ? onRemove : null,
+                ),
+              ],
             ),
           ),
         ],

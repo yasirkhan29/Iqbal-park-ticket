@@ -38,15 +38,7 @@ class DashboardScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          // ── Header ────────────────────────────────────────────────────
-          Text(
-            'Dashboard',
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 26,
-                ),
-          ),
-          const SizedBox(height: 4),
+          // ── Header (title is next to the drawer button) ────────────────
           Text(
             'Check the sales, tickets and orders performance.',
             style: TextStyle(

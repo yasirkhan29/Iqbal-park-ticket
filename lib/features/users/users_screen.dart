@@ -2,13 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/widgets/shared_widgets.dart';
-import '../../models/branch.dart';
 import '../../models/remote_user.dart';
 import '../../providers/app_controller.dart';
 import '../../providers/user_directory_provider.dart';
 import '../reports/report_layout.dart';
 
-/// Read-only Users screen (data comes from server).
+/// Read-only Users screen (data comes from server) — compact 7-up grid.
 class UsersScreen extends StatelessWidget {
   const UsersScreen({super.key, required this.controller});
   final AppController controller;
@@ -50,7 +49,7 @@ class UsersScreen extends StatelessWidget {
           ],
         ),
         ReportCard(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -58,11 +57,14 @@ class UsersScreen extends StatelessWidget {
                 title: 'Staff Directory',
                 subtitle: userProvider.isLoading && users.isEmpty
                     ? 'Loading users from server'
-                    : '${users.length} users',
+                    : '${users.length} users · 7 per row',
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               if (userProvider.isLoading && users.isEmpty)
-                const Center(child: CircularProgressIndicator())
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 28),
+                  child: Center(child: CircularProgressIndicator()),
+                )
               else if (userProvider.error != null && users.isEmpty)
                 Column(
                   children: <Widget>[
@@ -71,8 +73,9 @@ class UsersScreen extends StatelessWidget {
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton.icon(
-                        onPressed: () =>
-                            context.read<UserDirectoryProvider>().load(force: true),
+                        onPressed: () => context
+                            .read<UserDirectoryProvider>()
+                            .load(force: true),
                         icon: const Icon(Icons.refresh),
                         label: const Text('Retry'),
                       ),
@@ -81,123 +84,163 @@ class UsersScreen extends StatelessWidget {
                 )
               else if (users.isEmpty)
                 const ReportEmptyState(message: 'No users available.')
-              else ...<Widget>[
-                ...users.map((RemoteUser u) {
-                  final Branch b = controller.branches.firstWhere(
-                    (Branch branch) => branch.id == controller.currentBranchId,
-                    orElse: () => controller.branches.first,
-                  );
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppUi.fill(context),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppUi.border(context)),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          _avatar(u),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Row(
-                                  children: <Widget>[
-                                    Expanded(
-                                      child: Text(
-                                        u.name.isEmpty ? u.username : u.name,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 15,
-                                        ),
-                                      ),
-                                    ),
-                                    StatusPill(
-                                      label: 'Active',
-                                      color: const Color(0xFF2ED47A),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Email: ${u.username}',
-                                  style: TextStyle(
-                                    color: AppUi.ink(context),
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Role: ${u.displayRole}',
-                                  style: TextStyle(
-                                    color: AppUi.ink(context),
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'User ID: ${u.id}',
-                                  style: TextStyle(
-                                    color: AppUi.muted(context),
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Branch: ${b.name}',
-                                  style: TextStyle(
-                                    color: AppUi.muted(context),
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }),
-              ],
+              else
+                LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints c) {
+                    // Prefer 7 columns; step down only when the row is too narrow.
+                    final int cols = c.maxWidth >= 980
+                        ? 7
+                        : c.maxWidth >= 820
+                            ? 6
+                            : c.maxWidth >= 660
+                                ? 5
+                                : c.maxWidth >= 500
+                                    ? 4
+                                    : c.maxWidth >= 360
+                                        ? 3
+                                        : 2;
+                    const double gap = 8;
+                    final double tileW =
+                        (c.maxWidth - gap * (cols - 1)) / cols;
+
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      children: users.map((RemoteUser u) {
+                        return SizedBox(
+                          width: tileW,
+                          child: _UserTile(user: u),
+                        );
+                      }).toList(),
+                    );
+                  },
+                ),
             ],
           ),
         ),
       ],
     );
   }
+}
 
-  Widget _avatar(RemoteUser user) {
+class _UserTile extends StatelessWidget {
+  const _UserTile({required this.user});
+
+  final RemoteUser user;
+
+  @override
+  Widget build(BuildContext context) {
+    final String title = user.name.isEmpty ? user.username : user.name;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
+      decoration: BoxDecoration(
+        color: AppUi.fill(context),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppUi.border(context)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          _Avatar(user: user),
+          const SizedBox(height: 4),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 11,
+              height: 1.15,
+              color: AppUi.ink(context),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            user.displayRole,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 9,
+              height: 1.15,
+              fontWeight: FontWeight.w600,
+              color: AppUi.muted(context),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: alpha(const Color(0xFF2ED47A), 0.12),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: alpha(const Color(0xFF2ED47A), 0.28),
+              ),
+            ),
+            child: const Text(
+              'Active',
+              style: TextStyle(
+                color: Color(0xFF2ED47A),
+                fontWeight: FontWeight.w700,
+                fontSize: 9,
+                height: 1.1,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.user});
+
+  final RemoteUser user;
+
+  @override
+  Widget build(BuildContext context) {
     if (user.hasPicture) {
       return ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         child: Image.network(
           user.pictureUrl,
-          width: 54,
-          height: 54,
+          width: 32,
+          height: 32,
           fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => _fallbackAvatar(user),
+          errorBuilder: (_, __, ___) => _FallbackAvatar(user: user),
         ),
       );
     }
-    return _fallbackAvatar(user);
+    return _FallbackAvatar(user: user);
   }
+}
 
-  Widget _fallbackAvatar(RemoteUser user) {
+class _FallbackAvatar extends StatelessWidget {
+  const _FallbackAvatar({required this.user});
+
+  final RemoteUser user;
+
+  @override
+  Widget build(BuildContext context) {
+    final String source =
+        user.name.isNotEmpty ? user.name : user.username;
     final String letter =
-        (user.name.isNotEmpty ? user.name : user.username).substring(0, 1).toUpperCase();
+        source.isNotEmpty ? source.substring(0, 1).toUpperCase() : '?';
     return Container(
-      width: 54,
-      height: 54,
+      width: 32,
+      height: 32,
       decoration: BoxDecoration(
         color: alpha(const Color(0xFF5CD6FF), 0.18),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
       ),
       alignment: Alignment.center,
       child: Text(
         letter,
-        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
       ),
     );
   }

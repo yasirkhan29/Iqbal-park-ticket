@@ -15,6 +15,7 @@ import 'providers/food_order_provider.dart';
 import 'providers/lan_network_provider.dart';
 import 'providers/store_settings_provider.dart';
 import 'providers/user_directory_provider.dart';
+import 'features/reports/report_shell_bridge.dart';
 import 'routes/app_shell.dart';
 
 Future<void> main() async {
@@ -40,6 +41,7 @@ class _MyAppState extends State<MyApp> {
   late final FoodOrderProvider _foodOrderProvider;
   late final StoreSettingsProvider _storeSettingsProvider;
   late final UserDirectoryProvider _userDirectoryProvider;
+  late final ReportShellBridge _reportShellBridge;
 
   bool _loggedIn = false;
   ThemeMode _themeMode = ThemeMode.light;
@@ -47,6 +49,7 @@ class _MyAppState extends State<MyApp> {
   @override
   void initState() {
     super.initState();
+    _reportShellBridge = ReportShellBridge();
     _store = HiveLocalStore();
     _connectivity = LanConnectivityService();
     _lanNetwork = LanNetworkProvider();
@@ -64,10 +67,7 @@ class _MyAppState extends State<MyApp> {
       connectivity: _connectivity,
       syncService: _syncService,
     );
-    _storeSettingsProvider = StoreSettingsProvider(
-      store: _store,
-      connectivity: _connectivity,
-    );
+    _storeSettingsProvider = StoreSettingsProvider(store: _store);
     _userDirectoryProvider = UserDirectoryProvider(
       store: _store,
       connectivity: _connectivity,
@@ -146,6 +146,9 @@ class _MyAppState extends State<MyApp> {
         ),
         ChangeNotifierProvider<UserDirectoryProvider>.value(
           value: _userDirectoryProvider,
+        ),
+        ChangeNotifierProvider<ReportShellBridge>.value(
+          value: _reportShellBridge,
         ),
       ],
       child: MaterialApp(

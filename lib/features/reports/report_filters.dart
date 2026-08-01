@@ -272,6 +272,13 @@ class ReportFilterBar extends StatelessWidget {
   }) {
     return Builder(
       builder: (BuildContext context) {
+        // Avoid DropdownButton assert when selected value is missing
+        // (e.g. API user id not present in the seed/local users list).
+        final bool hasValue = entries.any(
+          (MapEntry<T, String> e) => e.key == value,
+        );
+        final T safeValue = hasValue ? value : null as T;
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -283,7 +290,7 @@ class ReportFilterBar extends StatelessWidget {
               decoration: _fieldBox(context),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<T>(
-                  value: value,
+                  value: safeValue,
                   isExpanded: true,
                   items: entries
                       .map(

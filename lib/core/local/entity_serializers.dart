@@ -6,6 +6,7 @@ import '../../models/closing_session.dart';
 import '../../models/denomination.dart';
 import '../../models/food_menu_item.dart';
 import '../../models/food_variant.dart';
+import '../../models/item.dart';
 import '../../models/order_line.dart';
 import '../../models/order_record.dart';
 import '../../models/remote_user.dart';
@@ -224,6 +225,7 @@ abstract final class EntitySerializers {
             },
           )
           .toList(),
+      'otherAmounts': session.otherAmounts,
     };
   }
 
@@ -248,6 +250,14 @@ abstract final class EntitySerializers {
             ),
           )
           .toList(),
+      otherAmounts:
+          ((json['otherAmounts'] as List<dynamic>?) ?? const <dynamic>[])
+              .map(
+                (dynamic v) =>
+                    double.tryParse(v?.toString() ?? '0') ?? 0.0,
+              )
+              .where((double v) => v > 0)
+              .toList(),
     );
   }
 
@@ -281,6 +291,12 @@ abstract final class EntitySerializers {
       notes: (json['notes'] ?? '').toString(),
     );
   }
+
+  // --- Catalog items ------------------------------------------------------
+
+  static Map<String, dynamic> itemToJson(Item item) => item.toJson();
+
+  static Item itemFromJson(Map<String, dynamic> json) => Item.fromJson(json);
 
   // --- Food menu cache ----------------------------------------------------
 

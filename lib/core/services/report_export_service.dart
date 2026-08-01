@@ -321,13 +321,13 @@ class ReportExportService {
     );
   }
 
-  /// One thermal slip per ticket, in sequence order — avoids missing numbers
-  /// when bulk-printing 50–60 tickets on a single multi-column PDF page.
+  /// Compact thermal slips — detail rows + Total only (no logo / subtotal).
   static Future<void> printTicketSlips({
     required StoreSettings settings,
     required String orderId,
     required List<TicketRecord> tickets,
     String branchName = '',
+    DateTime? createdAt,
   }) async {
     final List<TicketRecord> ordered = List<TicketRecord>.of(tickets)
       ..sort((TicketRecord a, TicketRecord b) {
@@ -336,71 +336,70 @@ class ReportExportService {
         }
         return a.ticketId.compareTo(b.ticketId);
       });
+    final String branch =
+        branchName.trim().isEmpty ? '—' : branchName.trim();
 
     final pw.Document pdf = pw.Document();
     for (final TicketRecord ticket in ordered) {
       pdf.addPage(
         pw.Page(
           pageFormat: PdfPageFormat.roll80,
-          margin: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          margin: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
           build: (pw.Context ctx) {
             return pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.center,
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
               children: <pw.Widget>[
                 pw.Text(
                   settings.storeName,
                   style: pw.TextStyle(
-                    fontSize: 14,
+                    fontSize: 11,
                     fontWeight: pw.FontWeight.bold,
                   ),
                   textAlign: pw.TextAlign.center,
                 ),
-                if (branchName.isNotEmpty)
+                if (settings.address.trim().isNotEmpty)
                   pw.Text(
-                    branchName,
-                    style: pw.TextStyle(
-                      fontSize: 10,
-                      fontWeight: pw.FontWeight.bold,
-                    ),
-                    textAlign: pw.TextAlign.center,
-                  ),
-                if (settings.address.isNotEmpty)
-                  pw.Text(
-                    settings.address,
+                    settings.address.trim(),
                     style: const pw.TextStyle(fontSize: 8),
                     textAlign: pw.TextAlign.center,
                   ),
-                pw.SizedBox(height: 6),
-                pw.Divider(thickness: 0.6),
-                pw.SizedBox(height: 4),
+                pw.SizedBox(height: 2),
                 pw.Text(
-                  ticket.ticketId,
-                  style: pw.TextStyle(
-                    fontSize: 16,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-                pw.SizedBox(height: 4),
-                if (branchName.isNotEmpty) _slipRow('Branch', branchName),
-                _slipRow('Order', orderId),
-                _slipRow('Item', ticket.rideName),
-                _slipRow('Date', _formatTokenDate(ticket.date)),
-                _slipRow('Time', ticket.timeSlot),
-                if (ticket.sequenceNo > 0)
-                  _slipRow('Seq', '${ticket.sequenceNo}'),
-                pw.SizedBox(height: 6),
-                pw.Text(
-                  'PKR ${ticket.price.toStringAsFixed(0)}',
-                  style: pw.TextStyle(
-                    fontSize: 15,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-                pw.SizedBox(height: 6),
-                pw.Text(
-                  'Thank you — keep this ticket safe.',
-                  style: const pw.TextStyle(fontSize: 8),
+                  '------------------------------',
                   textAlign: pw.TextAlign.center,
+                  style: const pw.TextStyle(fontSize: 8),
+                ),
+                _compactKv('Branch', branch),
+                _compactKv('Ticket', ticket.ticketId),
+                _compactKv('Order', orderId),
+                _compactKv('Item', ticket.rideName),
+                _compactKv('Date', _formatTokenDate(ticket.date)),
+                _compactKv('Time', ticket.timeSlot),
+                if (ticket.sequenceNo > 0)
+                  _compactKv('Seq', '${ticket.sequenceNo}'),
+                pw.Text(
+                  '------------------------------',
+                  textAlign: pw.TextAlign.center,
+                  style: const pw.TextStyle(fontSize: 8),
+                ),
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: <pw.Widget>[
+                    pw.Text(
+                      'Total',
+                      style: pw.TextStyle(
+                        fontSize: 11,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                    pw.Text(
+                      'PKR ${ticket.price.toStringAsFixed(0)}',
+                      style: pw.TextStyle(
+                        fontSize: 12,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             );
@@ -412,22 +411,26 @@ class ReportExportService {
     final Uint8List bytes = await pdf.save();
     await Printing.layoutPdf(
       onLayout: (PdfPageFormat format) async => bytes,
-      name: 'tickets_$orderId',
+      name: 'receipt_$orderId',
     );
   }
 
-  static pw.Widget _slipRow(String label, String value) {
+  static pw.Widget _compactKv(String label, String value) {
     return pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 2),
+      padding: const pw.EdgeInsets.only(bottom: 1),
       child: pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: <pw.Widget>[
-          pw.Text(label, style: const pw.TextStyle(fontSize: 9)),
-          pw.SizedBox(width: 6),
+          pw.SizedBox(
+            width: 42,
+            child: pw.Text(
+              label,
+              style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+            ),
+          ),
           pw.Expanded(
             child: pw.Text(
               value,
-              style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+              style: const pw.TextStyle(fontSize: 8),
               textAlign: pw.TextAlign.right,
             ),
           ),
@@ -437,7 +440,8 @@ class ReportExportService {
   }
 
   static String _formatTokenDate(DateTime date) {
-    return '${date.day.toString().padLeft(2, '0')}-${date.month.toString().padLeft(2, '0')}-${date.year}';
+    return '${date.day.toString().padLeft(2, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-${date.year}';
   }
 
   /// Saves the PDF. On web this triggers a browser download; on Windows it

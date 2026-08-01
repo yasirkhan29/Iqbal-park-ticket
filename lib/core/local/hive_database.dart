@@ -25,6 +25,7 @@ class HiveDatabase {
       Hive.openBox<dynamic>(HiveBoxes.syncOutbox),
       Hive.openBox<dynamic>(HiveBoxes.meta),
       Hive.openBox<dynamic>(HiveBoxes.branches),
+      Hive.openBox<dynamic>(HiveBoxes.items),
     ]);
     _ready = true;
   }

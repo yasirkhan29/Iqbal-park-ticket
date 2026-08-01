@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/services/report_export_service.dart';
 import '../../core/utils/formatters.dart';
@@ -12,6 +13,7 @@ import '../../providers/app_controller.dart';
 import 'report_action_bar.dart';
 import 'report_filters.dart';
 import 'report_layout.dart';
+import 'report_shell_bridge.dart';
 
 /// Order Report – detailed list of every placed order matching the filters.
 class OrderReportScreen extends StatefulWidget {
@@ -70,6 +72,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool showFilters = context.watch<ReportShellBridge>().showFilters;
     final List<OrderRecord> orders = _orders;
     final double total =
         orders.fold<double>(0, (double a, OrderRecord o) => a + o.total);
@@ -80,20 +83,20 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
       children: <Widget>[
         const ReportPageHeader(
           title: 'Order Report',
-          subtitle:
-              'Detailed list of orders. Filter by date, branch, user, category, item and payment.',
+          subtitle: '',
           icon: Icons.receipt_long_outlined,
         ),
-        ReportFilterBar(
-          filters: _filters,
-          onChanged: (ReportFilterState s) => setState(() => _filters = s),
-          branches: widget.controller.branches,
-          users: widget.controller.users,
-          categories: widget.controller.categories,
-          items: widget.controller.items,
-          paymentLabels:
-              PaymentMethod.values.map((PaymentMethod m) => m.label).toList(),
-        ),
+        if (showFilters)
+          ReportFilterBar(
+            filters: _filters,
+            onChanged: (ReportFilterState s) => setState(() => _filters = s),
+            branches: widget.controller.branches,
+            users: widget.controller.users,
+            categories: widget.controller.categories,
+            items: widget.controller.items,
+            paymentLabels:
+                PaymentMethod.values.map((PaymentMethod m) => m.label).toList(),
+          ),
         ReportStatsRow(
           items: <ReportStatItem>[
             ReportStatItem(
@@ -122,6 +125,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
           defaultType: 'Order',
           totalAmount: total,
           totalTickets: tickets,
+          supportsFilters: true,
         ),
         ReportCard(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),

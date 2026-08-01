@@ -34,61 +34,51 @@ class ReportCard extends StatelessWidget {
   }
 }
 
-/// Compact page title used by Order / Summary / Closing reports.
+/// Page subtitle / actions row. Section title lives next to the drawer button.
 class ReportPageHeader extends StatelessWidget {
   const ReportPageHeader({
     super.key,
     required this.title,
     required this.subtitle,
     this.icon = Icons.assessment_outlined,
+    this.trailing,
   });
 
+  /// Kept for call-site compatibility; rendered in the app shell top bar.
   final String title;
   final String subtitle;
   final IconData icon;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final bool dark = Theme.of(context).brightness == Brightness.dark;
+    final bool hasSubtitle = subtitle.trim().isNotEmpty;
+    if (!hasSubtitle && trailing == null) {
+      return const SizedBox.shrink();
+    }
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: alpha(const Color(0xFF2ED47A), 0.16),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(icon, color: const Color(0xFF2ED47A)),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  color: dark ? Colors.white : const Color(0xFF1A3A3E),
-                ),
+        if (hasSubtitle)
+          Expanded(
+            child: Text(
+              subtitle,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.35,
+                color: dark
+                    ? const Color(0xB3FFFFFF)
+                    : const Color(0xFF5A7478),
               ),
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.35,
-                  color: dark
-                      ? const Color(0xB3FFFFFF)
-                      : const Color(0xFF5A7478),
-                ),
-              ),
-            ],
-          ),
-        ),
+            ),
+          )
+        else
+          const Spacer(),
+        if (trailing != null) ...<Widget>[
+          const SizedBox(width: 8),
+          trailing!,
+        ],
       ],
     );
   }

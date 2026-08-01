@@ -171,7 +171,7 @@ class ClosingReportScreen extends StatelessWidget {
             'Total (PKR)',
           ],
           rows: <List<String>>[
-            for (final ClosingSession s in sessions)
+            for (final ClosingSession s in sessions) ...<List<String>>[
               for (final DenominationCount c in s.counts)
                 <String>[
                   s.id,
@@ -179,6 +179,14 @@ class ClosingReportScreen extends StatelessWidget {
                   '${c.count}',
                   c.total.toStringAsFixed(0),
                 ],
+              for (final double amount in s.otherAmounts)
+                <String>[
+                  s.id,
+                  'Other',
+                  '',
+                  amount.toStringAsFixed(0),
+                ],
+            ],
           ],
         ),
       ],
@@ -323,21 +331,38 @@ class ClosingReportScreen extends StatelessWidget {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: s.counts.map((DenominationCount c) {
-              return Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  color: AppUi.fill(context),
-                  border: Border.all(color: AppUi.border(context)),
-                ),
-                child: Text(
-                  'Rs ${c.value} × ${c.count} = ${c.total.toStringAsFixed(0)}',
-                  style: const TextStyle(fontSize: 12),
-                ),
-              );
-            }).toList(),
+            children: <Widget>[
+              ...s.counts.map((DenominationCount c) {
+                return Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    color: AppUi.fill(context),
+                    border: Border.all(color: AppUi.border(context)),
+                  ),
+                  child: Text(
+                    'Rs ${c.value} × ${c.count} = ${c.total.toStringAsFixed(0)}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                );
+              }),
+              ...s.otherAmounts.map((double amount) {
+                return Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    color: AppUi.fill(context),
+                    border: Border.all(color: AppUi.border(context)),
+                  ),
+                  child: Text(
+                    'Other = ${amount.toStringAsFixed(0)}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                );
+              }),
+            ],
           ),
           if (s.notes.isNotEmpty) ...<Widget>[
             const SizedBox(height: 10),

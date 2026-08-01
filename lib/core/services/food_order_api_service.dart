@@ -136,6 +136,15 @@ class FoodOrderApiService {
       }
     }
 
+    final List<double> otherArray =
+        ((localPayload['otherAmounts'] as List<dynamic>?) ?? const <dynamic>[])
+            .map((dynamic v) => double.tryParse(v?.toString() ?? '0') ?? 0.0)
+            .where((double v) => v > 0)
+            .toList();
+    for (final double amount in otherArray) {
+      closedAmount += amount;
+    }
+
     // "2026-07-29T14:30:00.000" -> "2026-07-29 14:30:00"
     String timeStr = (localPayload['closedAt'] ?? '').toString();
     if (timeStr.contains('T')) {
@@ -150,6 +159,7 @@ class FoodOrderApiService {
           'sale_amount': double.tryParse(localPayload['saleAmount']?.toString() ?? '0') ?? 0.0,
           'closed_amount': closedAmount,
           'note_array': noteArray,
+          'other_array': otherArray,
         },
       ],
     };

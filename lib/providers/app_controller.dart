@@ -50,8 +50,9 @@ class AppController extends ChangeNotifier {
   final HiveLocalStore _store;
   final SyncService? _syncService;
 
-  // Server-provided reference data (read only in the UI).
-  final List<Item> _items = SeedData.items;
+  // Server-provided reference data (categories/users stay shared).
+  // Items are per-user and persisted in Hive.
+  final List<Item> _items = <Item>[];
   final List<ItemCategory> _categories = SeedData.categories;
   final List<StaffUser> _users = SeedData.users;
   final List<Branch> _branches = <Branch>[];
@@ -111,14 +112,42 @@ class AppController extends ChangeNotifier {
   ThemeMode get themeMode => _themeMode;
   bool get isDarkMode => _themeMode == ThemeMode.dark;
 
-  List<Item> get items => List<Item>.unmodifiable(_items);
+  List<Item> get items {
+    final String? uid = _currentUser?.id;
+    if (uid == null || uid.isEmpty) {
+      return const <Item>[];
+    }
+    return List<Item>.unmodifiable(
+      _items.where((Item i) => i.ownerId == uid),
+    );
+  }
+
   List<ItemCategory> get categories =>
       List<ItemCategory>.unmodifiable(_categories);
   List<StaffUser> get users => List<StaffUser>.unmodifiable(_users);
   List<Branch> get branches => List<Branch>.unmodifiable(_branches);
-  List<OrderRecord> get orders => List<OrderRecord>.unmodifiable(_orders);
-  List<ClosingSession> get closings =>
-      List<ClosingSession>.unmodifiable(_closings);
+
+  /// Orders for the logged-in user only (other users' sales stay hidden).
+  List<OrderRecord> get orders {
+    final String? uid = _currentUser?.id;
+    if (uid == null || uid.isEmpty) {
+      return const <OrderRecord>[];
+    }
+    return List<OrderRecord>.unmodifiable(
+      _orders.where((OrderRecord o) => o.userId == uid),
+    );
+  }
+
+  /// Closings for the logged-in user only.
+  List<ClosingSession> get closings {
+    final String? uid = _currentUser?.id;
+    if (uid == null || uid.isEmpty) {
+      return const <ClosingSession>[];
+    }
+    return List<ClosingSession>.unmodifiable(
+      _closings.where((ClosingSession s) => s.userId == uid),
+    );
+  }
   TicketSettings get ticketSettings => _ticketSettings;
   List<Denomination> get denominations => _denominations;
 
@@ -170,6 +199,10 @@ class AppController extends ChangeNotifier {
       _reports
         ..clear()
         ..addAll(_store.loadReports());
+
+      _items
+        ..clear()
+        ..addAll(_store.loadItems());
 
       final List<RideInfo> storedRides = _store.loadRides();
       if (storedRides.isEmpty && !_store.ridesSeeded) {
@@ -274,6 +307,7 @@ class AppController extends ChangeNotifier {
     _sessionOpenedAt = DateTime.now();
     _isLoggedIn = true;
     _section = AppSection.dashboard;
+    _ensureUserCatalogSeeded();
     notifyListeners();
   }
 
@@ -285,6 +319,7 @@ class AppController extends ChangeNotifier {
     _sessionOpenedAt = DateTime.now();
     _isLoggedIn = true;
     _section = AppSection.dashboard;
+    _ensureUserCatalogSeeded();
     notifyListeners();
   }
 
@@ -375,6 +410,109 @@ class AppController extends ChangeNotifier {
     return true;
   }
 
+  // --- Catalog items (per logged-in user) ---------------------------------
+
+  void _ensureUserCatalogSeeded() {
+    final String? uid = _currentUser?.id;
+    if (uid == null || uid.isEmpty) return;
+    if (_store.itemsSeededForUser(uid)) return;
+    if (_items.any((Item i) => i.ownerId == uid)) {
+      _store.markItemsSeededForUser(uid);
+      return;
+    }
+    for (final Item seed in SeedData.items) {
+      final Item owned = seed.copyWith(
+        id: '$uid-${seed.id}',
+        ownerId: uid,
+      );
+      _items.add(owned);
+      _store.saveItem(owned).catchError((Object error) {
+        debugPrint('AppController seed item failed: $error');
+      });
+    }
+    _store.markItemsSeededForUser(uid);
+  }
+
+  Item addItem({
+    required String name,
+    required String categoryId,
+    required double price,
+    Color accent = const Color(0xFF5CD6FF),
+    String imageUrl = '',
+    bool isActive = true,
+  }) {
+    final String? uid = _currentUser?.id;
+    if (uid == null || uid.isEmpty) {
+      throw StateError('Login required to add items');
+    }
+    final String trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Item name is required');
+    }
+    if (price < 0) {
+      throw ArgumentError('Price cannot be negative');
+    }
+    if (!_categories.any((ItemCategory c) => c.id == categoryId)) {
+      throw ArgumentError('Invalid category');
+    }
+    final Item item = Item(
+      id: 'it-$uid-${DateTime.now().millisecondsSinceEpoch}',
+      name: trimmed,
+      categoryId: categoryId,
+      price: price,
+      accent: accent,
+      imageUrl: imageUrl.trim(),
+      isActive: isActive,
+      ownerId: uid,
+    );
+    _items.insert(0, item);
+    _store.saveItem(item).catchError((Object error) {
+      debugPrint('AppController.addItem failed: $error');
+    });
+    notifyListeners();
+    return item;
+  }
+
+  Item? updateItem(Item item) {
+    final String? uid = _currentUser?.id;
+    if (uid == null || uid.isEmpty) return null;
+    final int index = _items.indexWhere((Item i) => i.id == item.id);
+    if (index < 0) return null;
+    if (_items[index].ownerId != uid) return null;
+    final String trimmed = item.name.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Item name is required');
+    }
+    if (item.price < 0) {
+      throw ArgumentError('Price cannot be negative');
+    }
+    final Item updated = item.copyWith(
+      name: trimmed,
+      ownerId: uid,
+      imageUrl: item.imageUrl.trim(),
+    );
+    _items[index] = updated;
+    _store.saveItem(updated).catchError((Object error) {
+      debugPrint('AppController.updateItem failed: $error');
+    });
+    notifyListeners();
+    return updated;
+  }
+
+  bool deleteItem(String itemId) {
+    final String? uid = _currentUser?.id;
+    if (uid == null || uid.isEmpty) return false;
+    final int index = _items.indexWhere((Item i) => i.id == itemId);
+    if (index < 0) return false;
+    if (_items[index].ownerId != uid) return false;
+    _items.removeAt(index);
+    _store.deleteItem(itemId).catchError((Object error) {
+      debugPrint('AppController.deleteItem failed: $error');
+    });
+    notifyListeners();
+    return true;
+  }
+
   void setSection(AppSection section) {
     _section = section;
     notifyListeners();
@@ -413,7 +551,7 @@ class AppController extends ChangeNotifier {
       userName: operatorName,
       paymentMethod: paymentMethod,
       quantities: quantities,
-      catalog: _items,
+      catalog: items.toList(),
       allocatedTickets: ticketNos,
     );
     _orders.insert(0, order);
@@ -433,9 +571,15 @@ class AppController extends ChangeNotifier {
     PaymentMethod? paymentMethod,
     Map<String, int>? lineQuantities,
   }) {
+    final String? uid = _currentUser?.id;
     final int index =
         _orders.indexWhere((OrderRecord o) => o.orderId == orderId);
     if (index < 0) return null;
+    if (uid != null &&
+        uid.isNotEmpty &&
+        _orders[index].userId != uid) {
+      return null;
+    }
 
     final OrderRecord old = _orders[index];
     List<OrderLine> lines = old.lines;
@@ -471,7 +615,16 @@ class AppController extends ChangeNotifier {
   }
 
   void deleteOrder(String orderId) {
-    _orders.removeWhere((OrderRecord o) => o.orderId == orderId);
+    final String? uid = _currentUser?.id;
+    final int index =
+        _orders.indexWhere((OrderRecord o) => o.orderId == orderId);
+    if (index < 0) return;
+    if (uid != null &&
+        uid.isNotEmpty &&
+        _orders[index].userId != uid) {
+      return;
+    }
+    _orders.removeAt(index);
     _store.deleteOrder(orderId).catchError((Object error) {
       debugPrint('AppController.deleteOrder failed: $error');
     });
@@ -547,13 +700,16 @@ class AppController extends ChangeNotifier {
   ClosingSession recordClosing({
     required List<DenominationCount> counts,
     required String notes,
+    List<double> otherAmounts = const <double>[],
     bool notify = true,
   }) {
     final DateTime now = DateTime.now();
     final DateTime start = _sessionOpenedAt ?? now;
 
     double saleAmount = 0.0;
+    final String? uid = _currentUser?.id;
     for (final OrderRecord o in _orders) {
+      if (uid != null && uid.isNotEmpty && o.userId != uid) continue;
       if (o.createdAt.isAfter(start) && o.createdAt.isBefore(now)) {
         saleAmount += o.total;
       }
@@ -572,6 +728,7 @@ class AppController extends ChangeNotifier {
       openedAt: start,
       closedAt: now,
       counts: counts,
+      otherAmounts: otherAmounts.where((double a) => a > 0).toList(),
       notes: notes,
       saleAmount: saleAmount,
     );
@@ -593,7 +750,16 @@ class AppController extends ChangeNotifier {
   }
 
   void deleteClosing(String closingId) {
-    _closings.removeWhere((ClosingSession s) => s.id == closingId);
+    final String? uid = _currentUser?.id;
+    final int index =
+        _closings.indexWhere((ClosingSession s) => s.id == closingId);
+    if (index < 0) return;
+    if (uid != null &&
+        uid.isNotEmpty &&
+        _closings[index].userId != uid) {
+      return;
+    }
+    _closings.removeAt(index);
     _store.deleteClosing(closingId);
     notifyListeners();
   }

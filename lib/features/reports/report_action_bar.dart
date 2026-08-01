@@ -6,15 +6,14 @@ import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/services/report_export_service.dart';
-import '../../core/widgets/glass_button.dart';
 import '../../core/widgets/glass_feedback.dart';
 import '../../core/widgets/shared_widgets.dart';
 import '../../providers/app_controller.dart';
 import '../../providers/store_settings_provider.dart';
 import 'report_form_dialog.dart';
-import 'report_layout.dart';
+import 'report_shell_bridge.dart';
 
-/// Toolbar with Generate / Print / PDF / Excel / Share actions.
+/// Registers report export actions with the shell app bar (no in-page toolbar).
 class ReportActionBar extends StatefulWidget {
   const ReportActionBar({
     super.key,
@@ -23,6 +22,8 @@ class ReportActionBar extends StatefulWidget {
     this.defaultType = 'Daily',
     this.totalAmount,
     this.totalTickets,
+    this.supportsFilters = false,
+    this.onAddReport,
   });
 
   final ReportDocument Function() buildDocument;
@@ -30,22 +31,63 @@ class ReportActionBar extends StatefulWidget {
   final String defaultType;
   final double? totalAmount;
   final int? totalTickets;
+  final bool supportsFilters;
+
+  /// When set, shell app bar shows an Add Report icon (beside connectivity).
+  final VoidCallback? onAddReport;
 
   @override
   State<ReportActionBar> createState() => _ReportActionBarState();
 }
 
 class _ReportActionBarState extends State<ReportActionBar> {
-  bool _busy = false;
+  ReportShellBridge? _bridge;
 
-  Future<void> _run(Future<String?> Function(ReportDocument doc) action) async {
-    if (_busy) return;
-    setState(() => _busy = true);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _bridge = context.read<ReportShellBridge>();
+    _register();
+  }
+
+  @override
+  void didUpdateWidget(covariant ReportActionBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _register();
+  }
+
+  @override
+  void dispose() {
+    _bridge?.clear(this);
+    super.dispose();
+  }
+
+  void _register() {
+    _bridge?.configure(
+      owner: this,
+      supportsFilters: widget.supportsFilters,
+      onAction: _handleAction,
+      onAddReport: widget.onAddReport,
+    );
+  }
+
+  Future<void> _handleAction(String action) async {
+    final ReportShellBridge? bridge = _bridge;
+    if (bridge == null || bridge.busy || !mounted) return;
+    bridge.setBusy(true);
     try {
       final ReportDocument doc = widget.buildDocument().copyWith(
-        storeSettings: context.read<StoreSettingsProvider>().settingsOrFallback,
+        storeSettings:
+            context.read<StoreSettingsProvider>().settingsOrFallback,
       );
-      final String? message = await action(doc);
+      final String? message = switch (action) {
+        'generate' => await _generate(doc),
+        'print' => await _print(doc),
+        'pdf' => await _savePdf(doc),
+        'excel' => await _saveExcel(doc),
+        'share' => await _share(doc),
+        _ => null,
+      };
       if (mounted && message != null && message.isNotEmpty) {
         showGlassSnackBar(context, message);
       }
@@ -54,8 +96,30 @@ class _ReportActionBarState extends State<ReportActionBar> {
         showGlassSnackBar(context, 'Export failed: $e', error: true);
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      bridge.setBusy(false);
     }
+  }
+
+  Future<String?> _print(ReportDocument doc) async {
+    await ReportExportService.printReport(doc);
+    return null;
+  }
+
+  Future<String?> _savePdf(ReportDocument doc) async {
+    await ReportExportService.savePdf(doc);
+    return 'PDF downloaded.';
+  }
+
+  Future<String?> _saveExcel(ReportDocument doc) async {
+    await ReportExportService.saveExcel(doc);
+    return 'Excel file downloaded.';
+  }
+
+  Future<String?> _share(ReportDocument doc) async {
+    final bool shared = await ReportExportService.shareReport(doc);
+    return shared
+        ? null
+        : 'Sharing unavailable – PDF downloaded instead.';
   }
 
   Future<String?> _generate(ReportDocument doc) async {
@@ -64,12 +128,13 @@ class _ReportActionBarState extends State<ReportActionBar> {
     final ReportFormResult? form = await showReportFormDialog(
       context,
       dialogTitle: 'Generate Report',
-      subtitle: 'Fill in the report details, then generate and save.',
+      subtitle: 'Pick the date range, then generate and save.',
       initialTitle: doc.title,
       initialType: widget.defaultType,
       initialPeriod: doc.subtitle,
       initialNotes: '',
       submitLabel: 'Generate & Save',
+      openDatePickerOnOpen: true,
     );
     if (form == null || !mounted) return null;
 
@@ -145,100 +210,5 @@ class _ReportActionBarState extends State<ReportActionBar> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return ReportCard(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          ReportSectionTitle(
-            title: 'Export & Share',
-            subtitle: 'Generate, print, download or share this report.',
-            trailing: _busy
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : null,
-          ),
-          const SizedBox(height: 10),
-          LayoutBuilder(
-            builder: (BuildContext context, BoxConstraints constraints) {
-              final bool narrow = constraints.maxWidth < 560;
-              final List<Widget> actions = <Widget>[
-                _action(
-                  icon: Icons.auto_awesome_outlined,
-                  label: narrow ? 'Generate' : 'Generate Report',
-                  primary: true,
-                  onTap: () => _run(_generate),
-                ),
-                _action(
-                  icon: Icons.print_outlined,
-                  label: 'Print',
-                  onTap: () => _run((ReportDocument doc) async {
-                    await ReportExportService.printReport(doc);
-                    return null;
-                  }),
-                ),
-                _action(
-                  icon: Icons.picture_as_pdf_outlined,
-                  label: 'PDF',
-                  onTap: () => _run((ReportDocument doc) async {
-                    await ReportExportService.savePdf(doc);
-                    return 'PDF downloaded.';
-                  }),
-                ),
-                _action(
-                  icon: Icons.grid_on_outlined,
-                  label: 'Excel',
-                  onTap: () => _run((ReportDocument doc) async {
-                    await ReportExportService.saveExcel(doc);
-                    return 'Excel file downloaded.';
-                  }),
-                ),
-                _action(
-                  icon: Icons.share_outlined,
-                  label: 'Share',
-                  onTap: () => _run((ReportDocument doc) async {
-                    final bool shared =
-                        await ReportExportService.shareReport(doc);
-                    return shared
-                        ? null
-                        : 'Sharing unavailable – PDF downloaded instead.';
-                  }),
-                ),
-              ];
-
-              return Row(
-                children: <Widget>[
-                  for (int i = 0; i < actions.length; i++) ...<Widget>[
-                    if (i > 0) const SizedBox(width: 6),
-                    Expanded(child: actions[i]),
-                  ],
-                ],
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _action({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-    bool primary = false,
-  }) {
-    return GlassButton(
-      label: label,
-      icon: icon,
-      compact: true,
-      expand: true,
-      height: 36,
-      tone: primary ? GlassButtonTone.primary : GlassButtonTone.secondary,
-      onPressed: _busy ? null : onTap,
-    );
-  }
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

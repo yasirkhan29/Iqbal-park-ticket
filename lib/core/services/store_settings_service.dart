@@ -25,8 +25,14 @@ class StoreSettingsService {
 
     final Map<String, dynamic> json =
         jsonDecode(response.body) as Map<String, dynamic>;
-    if (json['status_code'] != 1 || json['data'] is! Map<String, dynamic>) {
-      throw Exception((json['message'] ?? 'Invalid settings response.').toString());
+    final dynamic code = json['status_code'];
+    final bool ok = code == 1 ||
+        code == '1' ||
+        (json['status']?.toString().toLowerCase() == 'success');
+    if (!ok || json['data'] is! Map<String, dynamic>) {
+      throw Exception(
+        (json['message'] ?? 'Invalid settings response.').toString(),
+      );
     }
 
     return StoreSettings.fromJson(json['data'] as Map<String, dynamic>);

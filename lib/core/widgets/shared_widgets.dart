@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../models/app_enums.dart';
+import '../../models/store_settings.dart';
+import '../../providers/store_settings_provider.dart';
 
 Color alpha(Color color, double opacity) {
   return color.withValues(alpha: opacity);
@@ -662,7 +665,6 @@ class AppNavDrawer extends StatelessWidget {
             onChanged: onChanged,
             onLogout: onLogout,
             onToggleTheme: onToggleTheme,
-            onClose: () => Navigator.of(context).maybePop(),
           ),
         ),
       ),
@@ -680,7 +682,6 @@ class AppSideMenuPanel extends StatelessWidget {
     required this.onChanged,
     required this.onLogout,
     required this.onToggleTheme,
-    required this.onClose,
   });
 
   final AppSection current;
@@ -690,10 +691,14 @@ class AppSideMenuPanel extends StatelessWidget {
   final ValueChanged<AppSection> onChanged;
   final VoidCallback onLogout;
   final VoidCallback onToggleTheme;
-  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
+    final StoreSettings settings =
+        context.watch<StoreSettingsProvider>().settingsOrFallback;
+    final String brandName =
+        settings.storeName.trim().isEmpty ? 'ParkPass' : settings.storeName;
+
     return GlassPane(
       padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
       child: Column(
@@ -701,25 +706,18 @@ class AppSideMenuPanel extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  color: alpha(AppUi.accent, 0.12),
-                  border: Border.all(color: alpha(AppUi.accent, 0.28)),
-                ),
-                child: const Icon(Icons.park, color: AppUi.accent),
-              ),
+              _DrawerBrandLogo(settings: settings),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      'ParkPass',
+                      brandName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 20,
+                        fontSize: 18,
                         fontWeight: FontWeight.w700,
                         color: AppUi.ink(context),
                       ),
@@ -745,11 +743,6 @@ class AppSideMenuPanel extends StatelessWidget {
                       : Icons.dark_mode_outlined,
                   color: AppUi.ink(context),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Close',
-                onPressed: onClose,
-                icon: Icon(Icons.close_rounded, color: AppUi.ink(context)),
               ),
             ],
           ),
@@ -796,9 +789,9 @@ class AppSideMenuPanel extends StatelessWidget {
           const SizedBox(height: 8),
           Expanded(
             child: ListView.builder(
-              itemCount: AppSection.values.length,
+              itemCount: AppSectionX.menuSections.length,
               itemBuilder: (BuildContext context, int index) {
-                final AppSection section = AppSection.values[index];
+                final AppSection section = AppSectionX.menuSections[index];
                 final bool active = section == current;
                 final Color muted = AppUi.muted(context);
                 return Padding(
@@ -920,7 +913,7 @@ class AppSidebar extends StatelessWidget {
             Expanded(
               child: SingleChildScrollView(
                 child: Column(
-                  children: AppSection.values.map((AppSection section) {
+                  children: AppSectionX.menuSections.map((AppSection section) {
                     final bool active = section == current;
                     final Color muted = AppUi.muted(context);
                     return Padding(
@@ -1031,6 +1024,46 @@ class AppSidebar extends StatelessWidget {
   }
 }
 
+class _DrawerBrandLogo extends StatelessWidget {
+  const _DrawerBrandLogo({required this.settings});
+
+  final StoreSettings settings;
+
+  static const String _assetLogo = 'lib/assets/logoofpark.jpg';
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        color: alpha(AppUi.accent, 0.10),
+        border: Border.all(color: alpha(AppUi.accent, 0.28)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: settings.hasLogo
+          ? Image.network(
+              settings.logoUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => _assetOrIcon(),
+            )
+          : _assetOrIcon(),
+    );
+  }
+
+  Widget _assetOrIcon() {
+    return Image.asset(
+      _assetLogo,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => const Icon(
+        Icons.park,
+        color: AppUi.accent,
+      ),
+    );
+  }
+}
+
 class CompactTabs extends StatelessWidget {
   const CompactTabs({
     super.key,
@@ -1048,7 +1081,7 @@ class CompactTabs extends StatelessWidget {
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
-          children: AppSection.values.map((AppSection section) {
+          children: AppSectionX.menuSections.map((AppSection section) {
             return Padding(
               padding: const EdgeInsets.only(right: 8),
               child: ChoiceChip(

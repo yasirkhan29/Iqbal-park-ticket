@@ -28,7 +28,7 @@ class ApiConfig {
 
   static Uri saveOrderUri() => Uri.parse('$posBaseUrl/mobile/save_order');
 
-  static Uri saveCashClosingUri() => Uri.parse('$posBaseUrl/mobile/save_cash_closing');
+  static Uri saveCashClosingUri() => Uri.parse('$posBaseUrl/mobile/save_cash_data');
 
   static Uri userListUri() => Uri.parse('$posBaseUrl/mobile/userlist');
 
