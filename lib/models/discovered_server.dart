@@ -34,12 +34,17 @@ class DiscoveredServer {
   String get connectHost =>
       hostname.isNotEmpty ? hostname : (replyFromIp ?? '');
 
-  DiscoveredServer copyWith({bool? connected}) {
+  DiscoveredServer copyWith({
+    bool? connected,
+    String? replyFromIp,
+    bool clearReplyFromIp = false,
+  }) {
     return DiscoveredServer(
       hostname: hostname,
       httpPort: httpPort,
       displayName: displayName,
-      replyFromIp: replyFromIp,
+      replyFromIp:
+          clearReplyFromIp ? null : (replyFromIp ?? this.replyFromIp),
       connected: connected ?? this.connected,
     );
   }

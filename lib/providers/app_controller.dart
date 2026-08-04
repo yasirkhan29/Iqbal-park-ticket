@@ -22,6 +22,7 @@ import '../models/report_entry.dart';
 import '../models/ride_info.dart';
 import '../models/staff_user.dart';
 import '../models/sync_envelope.dart';
+import '../models/ticket_record.dart';
 import '../models/ticket_settings.dart';
 import '../models/verification_result.dart';
 import '../core/local/entity_serializers.dart';
@@ -514,6 +515,11 @@ class AppController extends ChangeNotifier {
   }
 
   void setSection(AppSection section) {
+    final List<String> permissions =
+        _currentUser?.permissions ?? const <String>[];
+    if (!section.isAllowedBy(permissions) && section.showInMenu) {
+      return;
+    }
     _section = section;
     notifyListeners();
   }
@@ -637,6 +643,115 @@ class AppController extends ChangeNotifier {
     // the order is built — do not bump the legacy global seed here (that was
     // causing gaps / “missing” numbers on bulk prints).
     _persistOrder(order);
+    notifyListeners();
+  }
+
+  /// How many units of [itemId] were already returned against [orderId].
+  int returnedQtyForOrderItem(String orderId, String itemId) {
+    int sum = 0;
+    for (final OrderRecord o in _orders) {
+      if (o.refOrderId != orderId) continue;
+      for (final OrderLine l in o.lines) {
+        if (l.itemId == itemId && l.quantity < 0) {
+          sum += l.quantity.abs();
+        }
+      }
+    }
+    return sum;
+  }
+
+  /// Max units still returnable for a sale line on [order].
+  int returnableQty(OrderRecord order, OrderLine line) {
+    if (line.quantity <= 0) return 0;
+    final int already = returnedQtyForOrderItem(order.orderId, line.itemId);
+    final int left = line.quantity - already;
+    return left < 0 ? 0 : left;
+  }
+
+  /// Creates a Hive-backed return order linked to [original].
+  /// [returnQtys] maps itemId → positive units to return.
+  Future<OrderRecord?> createReturnFromOrder({
+    required OrderRecord original,
+    required Map<String, int> returnQtys,
+  }) async {
+    final List<OrderLine> returnLines = <OrderLine>[];
+    for (final OrderLine line in original.lines) {
+      if (line.quantity <= 0) continue;
+      final int want = returnQtys[line.itemId] ?? 0;
+      if (want <= 0) continue;
+      final int max = returnableQty(original, line);
+      final int qty = want > max ? max : want;
+      if (qty <= 0) continue;
+      returnLines.add(
+        OrderLine(
+          itemId: line.itemId,
+          itemName: line.itemName,
+          categoryId: line.categoryId,
+          unitPrice: line.unitPrice,
+          quantity: -qty,
+        ),
+      );
+    }
+    if (returnLines.isEmpty) return null;
+
+    final DateTime now = DateTime.now();
+    final String id =
+        'RET-${now.millisecondsSinceEpoch}-${original.orderId.hashCode.abs()}';
+    final double total = returnLines.fold<double>(
+      0,
+      (double s, OrderLine l) => s + l.lineTotal,
+    );
+    final OrderRecord ret = OrderRecord(
+      orderId: id,
+      branchId: original.branchId,
+      branchName: original.branchName,
+      userId: _currentUser?.id ?? original.userId,
+      userName: operatorName,
+      createdAt: now,
+      paymentMethod: original.paymentMethod,
+      lines: returnLines,
+      tickets: const <TicketRecord>[],
+      total: total,
+      source: original.source,
+      refOrderId: original.orderId,
+    );
+    await addPlacedOrderAndWait(ret);
+    return ret;
+  }
+
+  /// Persist immediately to Hive and keep UI in sync (sales + returns).
+  Future<void> addPlacedOrderAndWait(OrderRecord order) async {
+    _orders.insert(0, order);
+    try {
+      await _store.saveOrder(order);
+      await _store.writeSeed('order_seed', _orderSeed);
+      await _store.writeSeed('ticket_seed', _ticketSeed);
+    } catch (error) {
+      debugPrint('AppController.addPlacedOrderAndWait failed: $error');
+    }
+    notifyListeners();
+  }
+
+  /// Swap an offline order id for the server-backed record after sync.
+  Future<void> replacePlacedOrder({
+    required String oldOrderId,
+    required OrderRecord order,
+  }) async {
+    final int index =
+        _orders.indexWhere((OrderRecord o) => o.orderId == oldOrderId);
+    if (index >= 0) {
+      _orders[index] = order;
+    } else {
+      _orders.insert(0, order);
+    }
+    try {
+      if (oldOrderId != order.orderId) {
+        await _store.deleteOrder(oldOrderId);
+      }
+      await _store.saveOrder(order);
+    } catch (error) {
+      debugPrint('AppController.replacePlacedOrder failed: $error');
+    }
     notifyListeners();
   }
 

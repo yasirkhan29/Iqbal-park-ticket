@@ -10,6 +10,7 @@ import '../../models/app_enums.dart';
 import '../../models/order_line.dart';
 import '../../models/order_record.dart';
 import '../../providers/app_controller.dart';
+import '../order/order_return_dialog.dart';
 import 'report_action_bar.dart';
 import 'report_filters.dart';
 import 'report_layout.dart';
@@ -77,7 +78,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
     final double total =
         orders.fold<double>(0, (double a, OrderRecord o) => a + o.total);
     final int tickets =
-        orders.fold<int>(0, (int a, OrderRecord o) => a + o.ticketCount);
+        orders.fold<int>(0, (int a, OrderRecord o) => a + o.netUnitCount);
 
     return ReportPageBody(
       children: <Widget>[
@@ -152,7 +153,6 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                     ReportTh('Payment', flex: 2),
                     ReportTh('Tickets', flex: 1),
                     ReportTh('Total', end: true, flex: 2),
-                    SizedBox(width: 88),
                   ],
                 ),
                 Divider(height: 18, color: AppUi.border(context)),
@@ -177,41 +177,41 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                 flex: 2,
                 child: Text(
                   o.orderId,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: o.hasReturnLines
+                        ? const Color(0xFFE85D5D)
+                        : null,
+                  ),
                 ),
               ),
               Expanded(flex: 3, child: Text(formatDateTime(o.createdAt))),
               Expanded(flex: 3, child: Text(o.userName)),
               Expanded(flex: 2, child: Text(o.paymentMethod.label)),
-              Expanded(flex: 1, child: Text('${o.ticketCount}')),
+              Expanded(
+                flex: 1,
+                child: Text(
+                  '${o.netUnitCount}',
+                  style: TextStyle(
+                    fontWeight: o.hasReturnLines ? FontWeight.w800 : null,
+                    color: o.hasReturnLines
+                        ? const Color(0xFFE85D5D)
+                        : null,
+                  ),
+                ),
+              ),
               Expanded(
                 flex: 2,
                 child: Text(
                   'PKR ${o.total.toStringAsFixed(0)}',
                   textAlign: TextAlign.right,
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: o.hasReturnLines
+                        ? const Color(0xFFE85D5D)
+                        : null,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              IconButton(
-                tooltip: 'Edit order',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                onPressed: () => _editOrder(o),
-              ),
-              IconButton(
-                tooltip: 'Delete order',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(
-                  Icons.delete_outline,
-                  size: 18,
-                  color: Color(0xFFFF6B6B),
-                ),
-                onPressed: () => _deleteOrder(o),
               ),
             ],
           ),
@@ -223,30 +223,43 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Column(
-                children: o.lines
-                    .map(
-                      (OrderLine l) => Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 3),
-                        child: Row(
-                          children: <Widget>[
-                            Expanded(child: Text(l.itemName)),
-                            Text('× ${l.quantity}'),
-                            const SizedBox(width: 20),
-                            SizedBox(
-                              width: 90,
-                              child: Text(
-                                'PKR ${l.lineTotal.toStringAsFixed(0)}',
-                                textAlign: TextAlign.right,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
+                children: <Widget>[
+                  ...o.lines.map(
+                    (OrderLine l) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(child: Text(l.itemName)),
+                          Text('× ${l.quantity}'),
+                          const SizedBox(width: 20),
+                          SizedBox(
+                            width: 90,
+                            child: Text(
+                              'PKR ${l.lineTotal.toStringAsFixed(0)}',
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    )
-                    .toList(),
+                    ),
+                  ),
+                  if (!o.isReturnOrder &&
+                      o.lines.any((OrderLine l) => l.quantity > 0)) ...<Widget>[
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: GlassButton(
+                        label: 'Return',
+                        icon: Icons.undo_outlined,
+                        tone: GlassButtonTone.danger,
+                        onPressed: () => _openReturnDialog(o),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ],
@@ -256,12 +269,26 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
     );
   }
 
+  Future<void> _openReturnDialog(OrderRecord order) async {
+    final OrderRecord? ret = await showOrderReturnDialog(
+      context: context,
+      controller: widget.controller,
+      order: order,
+    );
+    if (!mounted || ret == null) return;
+    setState(() {});
+    showGlassSnackBar(
+      context,
+      'Return saved (${ret.orderId}). Amount PKR ${ret.total.toStringAsFixed(0)}',
+    );
+  }
+
   ReportDocument _buildDocument() {
     final List<OrderRecord> orders = _orders;
     final double total =
         orders.fold<double>(0, (double a, OrderRecord o) => a + o.total);
     final int tickets =
-        orders.fold<int>(0, (int a, OrderRecord o) => a + o.ticketCount);
+        orders.fold<int>(0, (int a, OrderRecord o) => a + o.netUnitCount);
 
     return ReportDocument(
       title: 'Order Report',
@@ -290,7 +317,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                   formatDateTime(o.createdAt),
                   o.userName,
                   o.paymentMethod.label,
-                  '${o.ticketCount}',
+                  '${o.netUnitCount}',
                   o.total.toStringAsFixed(0),
                 ],
               )
@@ -319,204 +346,5 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
         ),
       ],
     );
-  }
-
-  Future<void> _deleteOrder(OrderRecord o) async {
-    final bool? confirmed = await showGlassConfirmDialog(
-      context,
-      title: 'Delete order?',
-      message:
-          'Order ${o.orderId} (PKR ${o.total.toStringAsFixed(0)}) will be permanently removed.',
-      confirmLabel: 'Delete',
-      destructive: true,
-      icon: Icons.delete_outline,
-    );
-    if (confirmed != true) return;
-    widget.controller.deleteOrder(o.orderId);
-    if (mounted) {
-      showGlassSnackBar(context, 'Order ${o.orderId} deleted.');
-    }
-  }
-
-  Future<void> _editOrder(OrderRecord o) async {
-    PaymentMethod payment = o.paymentMethod;
-    final Map<String, int> quantities = <String, int>{
-      for (final OrderLine l in o.lines) l.itemId: l.quantity,
-    };
-
-    final bool? saved = await showGlassDialog<bool>(
-      context: context,
-      builder: (BuildContext ctx) {
-        return StatefulBuilder(
-          builder: (BuildContext ctx,
-              void Function(void Function()) setDialogState) {
-            return GlassPane(
-              padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Text(
-                        'Edit ${o.orderId}',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: AppUi.ink(ctx),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      DropdownButtonFormField<PaymentMethod>(
-                        value: payment,
-                        decoration: InputDecoration(
-                          labelText: 'Payment Method',
-                          filled: true,
-                          fillColor: AppUi.fill(ctx),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(18),
-                            borderSide: BorderSide(color: AppUi.border(ctx)),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(18),
-                            borderSide:
-                                const BorderSide(color: Color(0xFF2ED47A)),
-                          ),
-                          isDense: true,
-                        ),
-                        dropdownColor: const Color(0xFF29505A),
-                        items: PaymentMethod.values
-                            .map(
-                              (PaymentMethod m) =>
-                                  DropdownMenuItem<PaymentMethod>(
-                                value: m,
-                                child: Text(m.label),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (PaymentMethod? v) {
-                          if (v != null) setDialogState(() => payment = v);
-                        },
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        'Items',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: AppUi.ink(ctx),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      ...o.lines.map((OrderLine l) {
-                        final int qty = quantities[l.itemId] ?? 0;
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Row(
-                            children: <Widget>[
-                              Expanded(
-                                child: Text(
-                                  l.itemName,
-                                  style: TextStyle(color: AppUi.ink(ctx)),
-                                ),
-                              ),
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
-                                icon: Icon(
-                                  Icons.remove_circle_outline,
-                                  size: 20,
-                                  color: AppUi.ink(ctx),
-                                ),
-                                onPressed: qty > 0
-                                    ? () => setDialogState(
-                                          () => quantities[l.itemId] = qty - 1,
-                                        )
-                                    : null,
-                              ),
-                              SizedBox(
-                                width: 28,
-                                child: Text(
-                                  '$qty',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: AppUi.ink(ctx),
-                                  ),
-                                ),
-                              ),
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
-                                icon: Icon(
-                                  Icons.add_circle_outline,
-                                  size: 20,
-                                  color: AppUi.ink(ctx),
-                                ),
-                                onPressed: () => setDialogState(
-                                  () => quantities[l.itemId] = qty + 1,
-                                ),
-                              ),
-                              SizedBox(
-                                width: 80,
-                                child: Text(
-                                  'PKR ${(l.unitPrice * qty).toStringAsFixed(0)}',
-                                  textAlign: TextAlign.right,
-                                  style: TextStyle(color: AppUi.ink(ctx)),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }),
-                      const SizedBox(height: 18),
-                      Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: GlassButton(
-                              label: 'Cancel',
-                              expand: true,
-                              tone: GlassButtonTone.secondary,
-                              onPressed: () => Navigator.of(ctx).pop(false),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: GlassButton(
-                              label: 'Save Changes',
-                              expand: true,
-                              onPressed: () {
-                                if (quantities.values
-                                    .every((int q) => q == 0)) {
-                                  showGlassSnackBar(
-                                    ctx,
-                                    'All quantities are zero. Use Delete to remove the order instead.',
-                                    error: true,
-                                  );
-                                  return;
-                                }
-                                Navigator.of(ctx).pop(true);
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-
-    if (saved != true) return;
-    widget.controller.updateOrder(
-      orderId: o.orderId,
-      paymentMethod: payment,
-      lineQuantities: quantities,
-    );
-    if (mounted) {
-      showGlassSnackBar(context, 'Order ${o.orderId} updated.');
-    }
   }
 }

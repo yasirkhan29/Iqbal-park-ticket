@@ -13,6 +13,7 @@ import 'models/staff_user.dart';
 import 'providers/app_controller.dart';
 import 'providers/food_order_provider.dart';
 import 'providers/lan_network_provider.dart';
+import 'providers/printer_provider.dart';
 import 'providers/store_settings_provider.dart';
 import 'providers/user_directory_provider.dart';
 import 'features/reports/report_shell_bridge.dart';
@@ -41,6 +42,7 @@ class _MyAppState extends State<MyApp> {
   late final FoodOrderProvider _foodOrderProvider;
   late final StoreSettingsProvider _storeSettingsProvider;
   late final UserDirectoryProvider _userDirectoryProvider;
+  late final PrinterProvider _printerProvider;
   late final ReportShellBridge _reportShellBridge;
 
   bool _loggedIn = false;
@@ -72,6 +74,7 @@ class _MyAppState extends State<MyApp> {
       store: _store,
       connectivity: _connectivity,
     );
+    _printerProvider = PrinterProvider();
 
     _loggedIn = _controller.isLoggedIn;
     _themeMode = _controller.themeMode;
@@ -106,6 +109,7 @@ class _MyAppState extends State<MyApp> {
     _foodOrderProvider.load();
     _storeSettingsProvider.load();
     _userDirectoryProvider.load();
+    await _printerProvider.load();
     if (_connectivity.lanAvailable) {
       _syncService.syncPending();
     }
@@ -117,6 +121,7 @@ class _MyAppState extends State<MyApp> {
     _foodOrderProvider.dispose();
     _userDirectoryProvider.dispose();
     _storeSettingsProvider.dispose();
+    _printerProvider.dispose();
     _syncService.dispose();
     _lanNetwork.dispose();
     _connectivity.dispose();
@@ -146,6 +151,9 @@ class _MyAppState extends State<MyApp> {
         ),
         ChangeNotifierProvider<UserDirectoryProvider>.value(
           value: _userDirectoryProvider,
+        ),
+        ChangeNotifierProvider<PrinterProvider>.value(
+          value: _printerProvider,
         ),
         ChangeNotifierProvider<ReportShellBridge>.value(
           value: _reportShellBridge,

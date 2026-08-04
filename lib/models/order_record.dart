@@ -2,6 +2,29 @@ import 'app_enums.dart';
 import 'order_line.dart';
 import 'ticket_record.dart';
 
+/// Where the order was placed in the app.
+enum OrderSource {
+  ticketBooking,
+  foodPos,
+  unknown,
+}
+
+extension OrderSourceX on OrderSource {
+  String get label => switch (this) {
+        OrderSource.ticketBooking => 'Ticket Booking',
+        OrderSource.foodPos => 'Food POS',
+        OrderSource.unknown => 'Order',
+      };
+
+  static OrderSource fromName(String? raw) {
+    final String key = (raw ?? '').trim();
+    return OrderSource.values.firstWhere(
+      (OrderSource s) => s.name == key,
+      orElse: () => OrderSource.unknown,
+    );
+  }
+}
+
 /// A completed order (aka booking) built by the Order panel.
 class OrderRecord {
   const OrderRecord({
@@ -15,6 +38,8 @@ class OrderRecord {
     required this.tickets,
     required this.total,
     this.branchName = '',
+    this.source = OrderSource.unknown,
+    this.refOrderId,
   });
 
   final String orderId;
@@ -27,14 +52,41 @@ class OrderRecord {
   final List<OrderLine> lines;
   final List<TicketRecord> tickets;
   final double total;
+  final OrderSource source;
+
+  /// Original sale order id when this record is a return.
+  final String? refOrderId;
 
   int get ticketCount => tickets.length;
+
+  /// Net units sold (returns are negative and reduce the total).
+  int get netUnitCount => lines.fold<int>(
+        0,
+        (int sum, OrderLine l) => sum + l.quantity,
+      );
+
+  bool get hasReturnLines => lines.any((OrderLine l) => l.quantity < 0);
+
+  bool get isReturnOrder =>
+      lines.isNotEmpty && lines.every((OrderLine l) => l.quantity < 0);
+
+  int get returnedUnitCount => lines
+      .where((OrderLine l) => l.quantity < 0)
+      .fold<int>(0, (int sum, OrderLine l) => sum + l.quantity.abs());
+
+  /// Signed return amount (typically negative).
+  double get returnAmount => lines
+      .where((OrderLine l) => l.quantity < 0)
+      .fold<double>(0, (double sum, OrderLine l) => sum + l.lineTotal);
 
   OrderRecord copyWith({
     PaymentMethod? paymentMethod,
     List<OrderLine>? lines,
     double? total,
     String? branchName,
+    OrderSource? source,
+    String? refOrderId,
+    bool clearRefOrderId = false,
   }) {
     return OrderRecord(
       orderId: orderId,
@@ -47,6 +99,8 @@ class OrderRecord {
       lines: lines ?? this.lines,
       tickets: tickets,
       total: total ?? this.total,
+      source: source ?? this.source,
+      refOrderId: clearRefOrderId ? null : (refOrderId ?? this.refOrderId),
     );
   }
 }

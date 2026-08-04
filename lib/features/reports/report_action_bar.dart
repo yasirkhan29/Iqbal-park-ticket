@@ -67,8 +67,13 @@ class _ReportActionBarState extends State<ReportActionBar> {
       owner: this,
       supportsFilters: widget.supportsFilters,
       onAction: _handleAction,
-      onAddReport: widget.onAddReport,
+      // Stable tear-off — avoids rebuild loops from a new closure each build.
+      onAddReport: widget.onAddReport == null ? null : _handleAddReport,
     );
+  }
+
+  void _handleAddReport() {
+    widget.onAddReport?.call();
   }
 
   Future<void> _handleAction(String action) async {

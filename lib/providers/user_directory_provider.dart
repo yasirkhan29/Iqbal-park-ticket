@@ -97,18 +97,20 @@ class UserDirectoryProvider extends ChangeNotifier {
     await load(force: !_hasLoaded || _users.isEmpty);
 
     final String normalizedUsername = username.trim().toLowerCase();
-    final String normalizedPassword = password.trim().toLowerCase();
+    // Backend stores MD5(plain password). Hash on client, then compare.
+    final String plainPassword = password.trim();
     final String hashedPassword =
-        md5.convert(utf8.encode(password)).toString().toLowerCase();
+        md5.convert(utf8.encode(plainPassword)).toString().toLowerCase();
     final bool looksHashed =
-        RegExp(r'^[a-f0-9]{32}$').hasMatch(normalizedPassword);
+        RegExp(r'^[a-f0-9]{32}$').hasMatch(plainPassword.toLowerCase());
 
     try {
       final RemoteUser match = _users.firstWhere(
         (RemoteUser user) =>
             user.username.toLowerCase() == normalizedUsername &&
             (user.passwordHash == hashedPassword ||
-                (looksHashed && user.passwordHash == normalizedPassword)),
+                (looksHashed &&
+                    user.passwordHash == plainPassword.toLowerCase())),
       );
       debugPrint(
         'UserDirectoryProvider.authenticate success for $normalizedUsername',

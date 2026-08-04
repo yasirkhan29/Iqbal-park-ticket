@@ -5,6 +5,7 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   connectivity_plus
   file_saver
+  print_bluetooth_thermal
   printing
   share_plus
   url_launcher_windows

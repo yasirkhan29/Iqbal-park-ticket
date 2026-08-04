@@ -8,9 +8,11 @@ import '../../core/services/lan_connectivity_service.dart';
 import '../../core/widgets/shared_widgets.dart';
 import '../../models/discovered_server.dart';
 import '../../models/lan_role.dart';
+import '../../models/printer_config.dart';
 import '../../models/store_settings.dart';
 import '../../providers/app_controller.dart';
 import '../../providers/lan_network_provider.dart';
+import '../../providers/printer_provider.dart';
 import '../../providers/store_settings_provider.dart';
 import '../reports/report_layout.dart';
 
@@ -24,16 +26,15 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool _autoCut = true;
-  bool _printLogo = true;
-  String _paperSize = '80 mm';
-
   @override
   Widget build(BuildContext context) {
     final StoreSettingsProvider settingsProvider =
         context.watch<StoreSettingsProvider>();
     final LanNetworkProvider lan = context.watch<LanNetworkProvider>();
+    final PrinterProvider printer = context.watch<PrinterProvider>();
     final StoreSettings ts = settingsProvider.settingsOrFallback;
+    final String paperLabel =
+        printer.config.paperWidthMm == 58 ? '58 mm' : '80 mm';
 
     return ReportPageBody(
       children: <Widget>[
@@ -48,30 +49,195 @@ class _SettingsScreenState extends State<SettingsScreen> {
         LayoutBuilder(
           builder: (BuildContext context, BoxConstraints c) {
             final bool stacked = c.maxWidth < 900;
-            final Widget printer = ReportCard(
+            final Widget printerCard = ReportCard(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   const ReportSectionTitle(
-                    title: 'Printer & App',
-                    subtitle: 'Local preferences for this device',
+                    title: 'Thermal Printer',
+                    subtitle:
+                        'Preview mode only shows receipts. Printer mode sends '
+                        'them to Bluetooth or Cable/USB at high speed.',
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
+                  SegmentedButton<PrinterOutputMode>(
+                    segments: const <ButtonSegment<PrinterOutputMode>>[
+                      ButtonSegment<PrinterOutputMode>(
+                        value: PrinterOutputMode.preview,
+                        label: Text('Preview'),
+                        icon: Icon(Icons.visibility_outlined),
+                      ),
+                      ButtonSegment<PrinterOutputMode>(
+                        value: PrinterOutputMode.printer,
+                        label: Text('Printer'),
+                        icon: Icon(Icons.print_outlined),
+                      ),
+                    ],
+                    selected: <PrinterOutputMode>{printer.config.outputMode},
+                    onSelectionChanged: (Set<PrinterOutputMode> next) {
+                      if (next.isEmpty) return;
+                      printer.setOutputMode(next.first);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  _selectedPrinterBanner(printer),
+                  const SizedBox(height: 4),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    value: _autoCut,
-                    onChanged: (bool v) => setState(() => _autoCut = v),
-                    title: const Text('Auto Cut'),
-                    subtitle: const Text('Cut paper after each print'),
+                    value: printer.config.showPrintPopup,
+                    onChanged: (bool v) => printer.setShowPrintPopup(v),
+                    title: const Text('Print popup'),
+                    subtitle: const Text(
+                      'After Ticket Booking / Food POS save, show the '
+                      'print preview dialog',
+                    ),
                   ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _printLogo,
-                    onChanged: (bool v) => setState(() => _printLogo = v),
-                    title: const Text('Print Logo'),
-                    subtitle: const Text('Include park logo on tickets'),
-                  ),
+                  if (printer.isPrinterMode) ...<Widget>[
+                    const SizedBox(height: 10),
+                    SegmentedButton<PrinterConnectionType>(
+                      segments: const <ButtonSegment<PrinterConnectionType>>[
+                        ButtonSegment<PrinterConnectionType>(
+                          value: PrinterConnectionType.bluetooth,
+                          label: Text('Bluetooth'),
+                          icon: Icon(Icons.bluetooth),
+                        ),
+                        ButtonSegment<PrinterConnectionType>(
+                          value: PrinterConnectionType.cable,
+                          label: Text('Cable / USB'),
+                          icon: Icon(Icons.usb),
+                        ),
+                      ],
+                      selected: <PrinterConnectionType>{
+                        printer.config.connectionType,
+                      },
+                      onSelectionChanged: (Set<PrinterConnectionType> next) {
+                        if (next.isEmpty) return;
+                        printer.setConnectionType(next.first);
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: printer.scanning || printer.connecting
+                                ? null
+                                : () => printer.refreshDevices(),
+                            icon: printer.scanning
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : Icon(
+                                    printer.config.isBluetooth
+                                        ? Icons.bluetooth_searching
+                                        : Icons.print_outlined,
+                                  ),
+                            label: Text(
+                              printer.scanning
+                                  ? 'Scanning…'
+                                  : printer.config.isBluetooth
+                                      ? 'Scan Bluetooth printers'
+                                      : 'Scan cable printers',
+                            ),
+                          ),
+                        ),
+                        if (printer.hasPrinter) ...<Widget>[
+                          const SizedBox(width: 8),
+                          TextButton(
+                            onPressed: printer.connecting || printer.printing
+                                ? null
+                                : () => printer.clearPrinter(),
+                            child: const Text('Clear'),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (printer.statusMessage != null) ...<Widget>[
+                      const SizedBox(height: 8),
+                      Text(
+                        printer.statusMessage!,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: printer.lastError != null
+                              ? const Color(0xFFEF4444)
+                              : AppUi.muted(context),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    if (printer.devices.isEmpty)
+                      Text(
+                        printer.config.isBluetooth
+                            ? 'Pair the thermal printer in Windows/Android Bluetooth '
+                                'settings first, then scan here and tap Select.'
+                            : 'Install the USB/cable printer driver so it appears in '
+                                'Windows Printers, then scan here and tap Select.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppUi.muted(context),
+                        ),
+                      )
+                    else
+                      ...printer.devices.map(
+                        (DiscoveredPrinter device) =>
+                            _printerDeviceTile(printer, device),
+                      ),
+                    const SizedBox(height: 12),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: printer.config.autoCut,
+                      onChanged: (bool v) => printer.setAutoCut(v),
+                      title: const Text('Auto Cut'),
+                      subtitle: const Text('Cut paper after each receipt'),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: printer.config.printLogo,
+                      onChanged: (bool v) => printer.setPrintLogo(v),
+                      title: const Text('Print Logo'),
+                      subtitle: const Text('Reserved for logo on tickets'),
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      value: paperLabel,
+                      decoration: InputDecoration(
+                        labelText: 'Paper Width',
+                        filled: true,
+                        fillColor: AppUi.fillStrong(context),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      items: const <String>['58 mm', '80 mm']
+                          .map(
+                            (String s) => DropdownMenuItem<String>(
+                              value: s,
+                              child: Text(s),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (String? v) {
+                        if (v == null) return;
+                        printer.setPaperWidthMm(v.startsWith('58') ? 58 : 80);
+                      },
+                    ),
+                  ] else ...<Widget>[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Preview mode: Food POS & Ticket Booking show receipts on '
+                      'screen only — nothing is sent to a printer.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppUi.muted(context),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     value: widget.controller.isDarkMode,
@@ -80,29 +246,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     title: const Text('Dark Mode'),
                     subtitle: const Text('Use dark theme across the app'),
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    value: _paperSize,
-                    decoration: InputDecoration(
-                      labelText: 'Paper Width',
-                      filled: true,
-                      fillColor: AppUi.fillStrong(context),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    items: const <String>['58 mm', '80 mm']
-                        .map(
-                          (String s) => DropdownMenuItem<String>(
-                            value: s,
-                            child: Text(s),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (String? v) {
-                      if (v != null) setState(() => _paperSize = v);
-                    },
                   ),
                   const SizedBox(height: 16),
                   const ReportSectionTitle(
@@ -201,7 +344,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             if (stacked) {
               return Column(
                 children: <Widget>[
-                  printer,
+                  printerCard,
                   const SizedBox(height: 14),
                   ticket,
                 ],
@@ -210,7 +353,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Expanded(child: printer),
+                Expanded(child: printerCard),
                 const SizedBox(width: 14),
                 Expanded(child: ticket),
               ],
@@ -218,6 +361,117 @@ class _SettingsScreenState extends State<SettingsScreen> {
           },
         ),
       ],
+    );
+  }
+
+  Widget _selectedPrinterBanner(PrinterProvider printer) {
+    final bool preview = printer.isPreviewMode;
+    final bool ok = !preview && printer.hasPrinter;
+    final Color color = preview
+        ? const Color(0xFF38BDF8)
+        : ok
+            ? const Color(0xFF45D483)
+            : const Color(0xFFFFB155);
+    final IconData icon = preview
+        ? Icons.visibility_outlined
+        : !ok
+            ? Icons.print_disabled_outlined
+            : printer.config.isBluetooth
+                ? Icons.bluetooth_connected
+                : Icons.usb;
+    final String title = preview
+        ? 'Preview mode'
+        : ok
+            ? '${printer.config.connectionType.label}: ${printer.printerLabel}'
+            : 'No printer selected';
+    final String subtitle = preview
+        ? 'Receipts display on screen — printing is off'
+        : ok
+            ? '${printer.config.address}${printer.connected ? ' · ready' : ''}'
+            : 'Select Bluetooth or Cable / USB printer below';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        color: alpha(color, 0.14),
+        border: Border.all(color: alpha(color, 0.45)),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: AppUi.muted(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _printerDeviceTile(
+    PrinterProvider printer,
+    DiscoveredPrinter device,
+  ) {
+    final bool selected =
+        printer.config.address.toLowerCase() == device.id.toLowerCase() &&
+            printer.config.connectionType == device.type;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        color: selected
+            ? alpha(const Color(0xFF45D483), 0.14)
+            : AppUi.fill(context),
+        border: Border.all(
+          color: selected
+              ? alpha(const Color(0xFF45D483), 0.4)
+              : AppUi.border(context),
+        ),
+      ),
+      child: ListTile(
+        leading: Icon(
+          selected
+              ? Icons.print
+              : device.type == PrinterConnectionType.bluetooth
+                  ? Icons.bluetooth
+                  : Icons.usb,
+          color: selected ? const Color(0xFF45D483) : null,
+        ),
+        title: Text(
+          device.name,
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        subtitle: Text(
+          device.detail.isEmpty ? device.id : device.detail,
+        ),
+        trailing: FilledButton(
+          onPressed: printer.connecting || !device.isAvailable
+              ? null
+              : () => printer.selectDevice(device),
+          child: Text(
+            selected && printer.connected
+                ? 'Selected'
+                : selected
+                    ? 'Reconnect'
+                    : 'Select',
+          ),
+        ),
+      ),
     );
   }
 
@@ -268,6 +522,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       LanConnectionStatus.connected || LanConnectionStatus.hosting =>
         const Color(0xFF45D483),
       LanConnectionStatus.failed => const Color(0xFFEF4444),
+      LanConnectionStatus.reconnecting => const Color(0xFFF59E0B),
       LanConnectionStatus.scanning || LanConnectionStatus.connecting =>
         const Color(0xFF38BDF8),
       LanConnectionStatus.idle => const Color(0xFFFFB155),
@@ -293,7 +548,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ),
-          if (lan.isScanning || lan.status == LanConnectionStatus.connecting)
+          if (lan.isScanning ||
+              lan.status == LanConnectionStatus.connecting ||
+              lan.status == LanConnectionStatus.reconnecting)
             const SizedBox(
               width: 16,
               height: 16,
@@ -411,21 +668,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _pairedTile(LanNetworkProvider lan) {
     final DiscoveredServer s = lan.pairedServer!;
     final bool ok = lan.status == LanConnectionStatus.connected;
+    final bool waiting = lan.status == LanConnectionStatus.reconnecting ||
+        lan.status == LanConnectionStatus.connecting;
+    final Color tone = ok
+        ? const Color(0xFF45D483)
+        : waiting
+            ? const Color(0xFFF59E0B)
+            : const Color(0xFFEF4444);
+    final String title = ok
+        ? 'Connected with ${s.hostname} — success'
+        : waiting
+            ? 'Waiting for ${s.hostname} — auto reconnect'
+            : 'Connection to ${s.hostname} — failed';
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
-        color: alpha(ok ? const Color(0xFF45D483) : const Color(0xFFEF4444), 0.12),
-        border: Border.all(
-          color: alpha(ok ? const Color(0xFF45D483) : const Color(0xFFEF4444), 0.4),
-        ),
+        color: alpha(tone, 0.12),
+        border: Border.all(color: alpha(tone, 0.4)),
       ),
       child: Row(
         children: <Widget>[
           Icon(
-            ok ? Icons.check_circle_outline : Icons.error_outline,
-            color: ok ? const Color(0xFF45D483) : const Color(0xFFEF4444),
+            ok
+                ? Icons.check_circle_outline
+                : waiting
+                    ? Icons.hourglass_top_outlined
+                    : Icons.error_outline,
+            color: tone,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -433,9 +704,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  ok
-                      ? 'Connected with ${s.hostname} — success'
-                      : 'Connection to ${s.hostname} — failed',
+                  title,
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 Text(
@@ -445,6 +714,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     color: AppUi.muted(context),
                   ),
                 ),
+                if (waiting)
+                  Text(
+                    'Pairing saved on this PC — only the server needs to be on.',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppUi.muted(context),
+                    ),
+                  ),
               ],
             ),
           ),

@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:parkpass/features/reports/report_form_dialog.dart';
 
 import '../../core/services/report_export_service.dart';
 import '../../core/utils/formatters.dart';
-import '../../core/widgets/glass_feedback.dart';
 import '../../core/widgets/shared_widgets.dart';
-import '../../models/booking_record.dart';
+import '../../models/order_record.dart';
 import '../../models/report_entry.dart';
 import '../../providers/app_controller.dart';
 import 'report_action_bar.dart';
-import 'report_form_dialog.dart';
 import 'report_layout.dart';
 
 /// Reports screen — saved reports in an Order Report–style table.
@@ -19,15 +18,15 @@ class ReportsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<BookingRecord> bookings = controller.bookings;
     final List<ReportEntry> reports = controller.reports;
-    final double total = bookings.fold<double>(
+    // Ticket Booking / Food POS (incl. returns) live in orders — net of returns.
+    final double total = controller.orders.fold<double>(
       0,
-      (double value, BookingRecord booking) => value + booking.finalAmount,
+      (double value, OrderRecord order) => value + order.total,
     );
-    final int totalTickets = bookings.fold<int>(
+    final int totalTickets = controller.orders.fold<int>(
       0,
-      (int value, BookingRecord booking) => value + booking.tickets.length,
+      (int value, OrderRecord order) => value + order.netUnitCount,
     );
 
     return ReportPageBody(
@@ -38,13 +37,18 @@ class ReportsScreen extends StatelessWidget {
           controller: controller,
           defaultType: 'Daily',
           totalAmount: total,
-          totalTickets: totalTickets,
-          onAddReport: () => showCreateReportForm(context, controller),
+          totalTickets: totalTickets < 0 ? 0 : totalTickets,
+          onAddReport: () => showCreateReportForm(
+            context,
+            controller,
+            totalAmount: total,
+            totalTickets: totalTickets < 0 ? 0 : totalTickets,
+          ),
         ),
         const ReportPageHeader(
           title: 'Reports & Sales',
           subtitle:
-              'Monitor ride revenue, performance and saved reports from one place.',
+              'Live Ticket Booking / Food POS totals (returns reduce revenue).',
           icon: Icons.bar_chart_outlined,
         ),
         ReportStatsRow(
@@ -56,7 +60,7 @@ class ReportsScreen extends StatelessWidget {
               accent: const Color(0xFF2ED47A),
             ),
             ReportStatItem(
-              label: 'Tickets Issued',
+              label: 'Net Tickets',
               value: '$totalTickets',
               icon: Icons.confirmation_number_outlined,
               accent: const Color(0xFFFFB155),
@@ -90,11 +94,10 @@ class ReportsScreen extends StatelessWidget {
                   children: <Widget>[
                     ReportTh('Title', flex: 3),
                     ReportTh('Type', flex: 2),
-                    ReportTh('Period', flex: 2),
+                    ReportTh('Period', flex: 3),
                     ReportTh('Tickets', flex: 1),
                     ReportTh('Amount', end: true, flex: 2),
-                    ReportTh('Created', flex: 3),
-                    SizedBox(width: 88),
+                    ReportTh('Created', flex: 2),
                   ],
                 ),
                 Divider(height: 18, color: AppUi.border(context)),
@@ -116,53 +119,44 @@ class ReportsScreen extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Expanded(
+              ReportTd(
                 flex: 3,
-                child: Text(
+                Text(
                   report.title,
                   style: const TextStyle(fontWeight: FontWeight.w700),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              Expanded(flex: 2, child: Text(report.type)),
-              Expanded(flex: 2, child: Text(report.periodLabel)),
-              Expanded(flex: 1, child: Text('${report.totalTickets}')),
-              Expanded(
+              ReportTd(flex: 2, Text(report.type)),
+              ReportTd(
+                flex: 3,
+                Text(
+                  report.periodLabel
+                      .replaceAll('→', '-')
+                      .replaceAll('–', '-'),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              ReportTd(flex: 1, Text('${report.totalTickets}')),
+              ReportTd(
                 flex: 2,
-                child: Text(
+                end: true,
+                Text(
                   'PKR ${report.totalAmount.toStringAsFixed(0)}',
                   textAlign: TextAlign.right,
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
-              Expanded(
-                flex: 3,
-                child: Text(formatDateTime(report.createdAt)),
-              ),
-              SizedBox(
-                width: 88,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    IconButton(
-                      tooltip: 'Edit report',
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                      onPressed: () =>
-                          showEditReportForm(context, controller, report),
-                    ),
-                    IconButton(
-                      tooltip: 'Delete report',
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(
-                        Icons.delete_outline,
-                        size: 18,
-                        color: Color(0xFFFF6B6B),
-                      ),
-                      onPressed: () => _confirmDeleteReport(context, report),
-                    ),
-                  ],
+              ReportTd(
+                flex: 2,
+                Text(
+                  formatDateTimeCompact(report.createdAt),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
@@ -218,34 +212,15 @@ class ReportsScreen extends StatelessWidget {
                   r.id,
                   r.title,
                   r.type,
-                  r.periodLabel,
+                  r.periodLabel.replaceAll('→', '-').replaceAll('–', '-'),
                   r.totalAmount.toStringAsFixed(0),
                   '${r.totalTickets}',
-                  formatDateTime(r.createdAt),
+                  formatDateTimeCompact(r.createdAt),
                 ],
               )
               .toList(),
         ),
       ],
     );
-  }
-
-  Future<void> _confirmDeleteReport(
-    BuildContext context,
-    ReportEntry report,
-  ) async {
-    final bool? confirmed = await showGlassConfirmDialog(
-      context,
-      title: 'Delete report?',
-      message: '"${report.title}" will be permanently removed.',
-      confirmLabel: 'Delete',
-      destructive: true,
-      icon: Icons.delete_outline,
-    );
-    if (confirmed != true) return;
-    controller.deleteReport(report.id);
-    if (context.mounted) {
-      showGlassSnackBar(context, 'Report "${report.title}" deleted.');
-    }
   }
 }

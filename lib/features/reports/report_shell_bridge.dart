@@ -1,4 +1,5 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 
 /// Lets report screens expose filter / export / add actions to the shell app bar.
 class ReportShellBridge extends ChangeNotifier {
@@ -11,6 +12,23 @@ class ReportShellBridge extends ChangeNotifier {
   Object? _owner;
   Future<void> Function(String action)? _onAction;
   VoidCallback? _onAddReport;
+  bool _notifyScheduled = false;
+
+  void _notifySafe() {
+    if (_notifyScheduled) return;
+    _notifyScheduled = true;
+    final SchedulerPhase phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.idle ||
+        phase == SchedulerPhase.postFrameCallbacks) {
+      _notifyScheduled = false;
+      notifyListeners();
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _notifyScheduled = false;
+      notifyListeners();
+    });
+  }
 
   void configure({
     required Object owner,
@@ -18,15 +36,18 @@ class ReportShellBridge extends ChangeNotifier {
     required Future<void> Function(String action) onAction,
     VoidCallback? onAddReport,
   }) {
+    final bool hadAdd = _onAddReport != null;
+    final bool willHaveAdd = onAddReport != null;
     final bool changed = !identical(_owner, owner) ||
         this.supportsFilters != supportsFilters ||
         !identical(_onAction, onAction) ||
-        !identical(_onAddReport, onAddReport);
+        hadAdd != willHaveAdd;
     _owner = owner;
     this.supportsFilters = supportsFilters;
     _onAction = onAction;
+    // Always refresh the callback; only notify when enabled-state changes.
     _onAddReport = onAddReport;
-    if (changed) notifyListeners();
+    if (changed) _notifySafe();
   }
 
   void clear(Object owner) {
@@ -37,19 +58,19 @@ class ReportShellBridge extends ChangeNotifier {
     _onAddReport = null;
     showFilters = false;
     busy = false;
-    notifyListeners();
+    _notifySafe();
   }
 
   void toggleFilters() {
     if (!supportsFilters) return;
     showFilters = !showFilters;
-    notifyListeners();
+    _notifySafe();
   }
 
   void setBusy(bool value) {
     if (busy == value) return;
     busy = value;
-    notifyListeners();
+    _notifySafe();
   }
 
   void addReport() {

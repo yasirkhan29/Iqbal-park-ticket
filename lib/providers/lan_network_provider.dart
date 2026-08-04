@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 
@@ -16,11 +18,18 @@ enum LanConnectionStatus {
   scanning,
   connecting,
   connected,
+  /// Paired server is known locally but temporarily unreachable.
+  reconnecting,
   failed,
   hosting,
 }
 
 /// Client / Server role, hostname-based discovery, and connection status.
+///
+/// Client pairing (hostname + port + optional IP) is stored in Hive so a booth
+/// remembers its server across power cycles. Temporary outages use
+/// [LanConnectionStatus.reconnecting] and auto-retry — pairing is only cleared
+/// by an explicit Disconnect.
 class LanNetworkProvider extends ChangeNotifier {
   LanNetworkProvider({
     HostnameService? hostnameService,
@@ -34,6 +43,10 @@ class LanNetworkProvider extends ChangeNotifier {
   static const String _pairedHostKey = 'lan_paired_hostname';
   static const String _pairedPortKey = 'lan_paired_port';
   static const String _pairedNameKey = 'lan_paired_display_name';
+  static const String _pairedIpKey = 'lan_paired_ip';
+
+  static const Duration _reconnectInitial = Duration(seconds: 5);
+  static const Duration _reconnectMax = Duration(seconds: 30);
 
   final HostnameService _hostnameService;
   final LanDiscoveryService _discovery;
@@ -45,6 +58,9 @@ class LanNetworkProvider extends ChangeNotifier {
   final List<DiscoveredServer> _discovered = <DiscoveredServer>[];
   DiscoveredServer? _pairedServer;
   bool _booted = false;
+  Timer? _reconnectTimer;
+  Duration _reconnectDelay = _reconnectInitial;
+  bool _reconnectInFlight = false;
 
   LanRole get role => _role;
   bool get isServer => _role == LanRole.server;
@@ -61,6 +77,8 @@ class LanNetworkProvider extends ChangeNotifier {
       _status == LanConnectionStatus.connected ||
       _status == LanConnectionStatus.hosting;
   bool get isScanning => _status == LanConnectionStatus.scanning;
+  bool get isReconnecting => _status == LanConnectionStatus.reconnecting;
+  bool get hasStoredPair => _hasStoredPair();
 
   Future<void> bootstrap() async {
     if (_booted) return;
@@ -81,20 +99,27 @@ class LanNetworkProvider extends ChangeNotifier {
     await _persistRole();
 
     if (role == LanRole.server) {
+      _cancelReconnect();
       _discovered.clear();
+      // Keep Hive pairing so switching back to Client restores the last server.
       _pairedServer = null;
-      await _clearPaired();
       await _startHosting();
     } else {
       await _serverService.stop();
-      ApiConfig.clearLanHub();
-      _setStatus(LanConnectionStatus.idle, 'Scan LAN for a ParkPass server');
-      notifyListeners();
+      _loadPersisted();
+      if (_pairedServer != null) {
+        await connectTo(_pairedServer!, persist: false);
+      } else {
+        ApiConfig.clearLanHub();
+        _setStatus(LanConnectionStatus.idle, 'Scan LAN for a ParkPass server');
+        notifyListeners();
+      }
     }
   }
 
   Future<void> scanForServers() async {
     if (_role != LanRole.client) return;
+    _cancelReconnect();
     _setStatus(LanConnectionStatus.scanning, 'Scanning LAN for servers…');
     _discovered.clear();
     notifyListeners();
@@ -105,10 +130,18 @@ class LanNetworkProvider extends ChangeNotifier {
         ..clear()
         ..addAll(found);
       if (found.isEmpty) {
-        _setStatus(
-          LanConnectionStatus.failed,
-          'No ParkPass server found on LAN. Is a machine set to Server?',
-        );
+        if (_hasStoredPair() && _pairedServer != null) {
+          _setStatus(
+            LanConnectionStatus.reconnecting,
+            'No server broadcast yet — waiting for ${_pairedServer!.hostname}',
+          );
+          _scheduleReconnect();
+        } else {
+          _setStatus(
+            LanConnectionStatus.failed,
+            'No ParkPass server found on LAN. Is a machine set to Server?',
+          );
+        }
       } else {
         _setStatus(
           LanConnectionStatus.idle,
@@ -135,14 +168,25 @@ class LanNetworkProvider extends ChangeNotifier {
     final bool ok = await LanServerService.probeServer(server);
     if (!ok) {
       _pairedServer = server.copyWith(connected: false);
-      _setStatus(
-        LanConnectionStatus.failed,
-        'Failed to reach ${server.hostname}:${server.httpPort}',
-      );
-      notifyListeners();
+      if (_hasStoredPair() || _pairedMatchesStored(server)) {
+        _setStatus(
+          LanConnectionStatus.reconnecting,
+          'Waiting for ${server.hostname} — will reconnect when server is on',
+        );
+        notifyListeners();
+        _scheduleReconnect();
+      } else {
+        _setStatus(
+          LanConnectionStatus.failed,
+          'Failed to reach ${server.hostname}:${server.httpPort}',
+        );
+        notifyListeners();
+      }
       return false;
     }
 
+    _cancelReconnect();
+    _reconnectDelay = _reconnectInitial;
     _pairedServer = server.copyWith(connected: true);
     // Prefer computer name in the hub URL — not a changing IP.
     await ApiConfig.setLanHub(
@@ -159,6 +203,7 @@ class LanNetworkProvider extends ChangeNotifier {
 
   Future<void> disconnectClient() async {
     if (_role != LanRole.client) return;
+    _cancelReconnect();
     _pairedServer = null;
     await _clearPaired();
     ApiConfig.clearLanHub();
@@ -172,22 +217,37 @@ class LanNetworkProvider extends ChangeNotifier {
     }
     final DiscoveredServer? paired = _pairedServer;
     if (paired == null) return false;
-    final bool ok = await LanServerService.probeServer(paired);
-    if (ok) {
-      _pairedServer = paired.copyWith(connected: true);
-      _setStatus(
-        LanConnectionStatus.connected,
-        'Connected with ${paired.hostname} — success',
-      );
-    } else {
-      _pairedServer = paired.copyWith(connected: false);
-      _setStatus(
-        LanConnectionStatus.failed,
-        'Connection to ${paired.hostname} failed',
-      );
+    return connectTo(paired, persist: false);
+  }
+
+  /// Called by [LanConnectivityService] when the paired hub responds.
+  Future<void> onServerReachable() async {
+    if (_role != LanRole.client || _pairedServer == null) return;
+    if (_status == LanConnectionStatus.connected ||
+        _status == LanConnectionStatus.connecting) {
+      return;
     }
-    notifyListeners();
-    return ok;
+    await connectTo(_pairedServer!, persist: false);
+  }
+
+  /// Called when the paired hub probe fails — keep local pairing.
+  void onServerUnreachable() {
+    if (_role != LanRole.client || _pairedServer == null) return;
+    if (_status == LanConnectionStatus.reconnecting) {
+      _scheduleReconnect();
+      return;
+    }
+    if (_status == LanConnectionStatus.connected ||
+        _status == LanConnectionStatus.connecting ||
+        _status == LanConnectionStatus.failed) {
+      _pairedServer = _pairedServer!.copyWith(connected: false);
+      _setStatus(
+        LanConnectionStatus.reconnecting,
+        'Waiting for ${_pairedServer!.hostname} — will reconnect when server is on',
+      );
+      notifyListeners();
+      _scheduleReconnect();
+    }
   }
 
   Future<void> _startHosting() async {
@@ -208,27 +268,90 @@ class LanNetworkProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _scheduleReconnect() {
+    if (_role != LanRole.client || _pairedServer == null) return;
+    if (_status == LanConnectionStatus.connected ||
+        _status == LanConnectionStatus.connecting ||
+        _status == LanConnectionStatus.scanning) {
+      return;
+    }
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(_reconnectDelay, () {
+      unawaited(_attemptReconnect());
+    });
+  }
+
+  Future<void> _attemptReconnect() async {
+    if (_reconnectInFlight) return;
+    if (_role != LanRole.client || _pairedServer == null) return;
+    if (_status == LanConnectionStatus.connected) return;
+
+    _reconnectInFlight = true;
+    try {
+      final bool ok = await connectTo(_pairedServer!, persist: false);
+      if (!ok) {
+        final int nextSec = (_reconnectDelay.inSeconds * 2)
+            .clamp(_reconnectInitial.inSeconds, _reconnectMax.inSeconds);
+        _reconnectDelay = Duration(seconds: nextSec);
+        _scheduleReconnect();
+      }
+    } finally {
+      _reconnectInFlight = false;
+    }
+  }
+
+  void _cancelReconnect() {
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _reconnectDelay = _reconnectInitial;
+  }
+
   void _loadPersisted() {
     try {
       final Box<dynamic> meta = HiveDatabase.box(HiveBoxes.meta);
-      final String roleName = (meta.get(_roleKey) ?? LanRole.client.name).toString();
+      final String roleName =
+          (meta.get(_roleKey) ?? LanRole.client.name).toString();
       _role = LanRole.values.firstWhere(
         (LanRole r) => r.name == roleName,
         orElse: () => LanRole.client,
       );
       final String? host = meta.get(_pairedHostKey)?.toString();
       if (host != null && host.isNotEmpty) {
+        final String? ip = meta.get(_pairedIpKey)?.toString();
         _pairedServer = DiscoveredServer(
           hostname: host,
           httpPort:
               int.tryParse((meta.get(_pairedPortKey) ?? '8787').toString()) ??
                   8787,
-          displayName:
-              (meta.get(_pairedNameKey) ?? host).toString(),
+          displayName: (meta.get(_pairedNameKey) ?? host).toString(),
+          replyFromIp: (ip != null && ip.isNotEmpty) ? ip : null,
         );
+      } else {
+        _pairedServer = null;
       }
     } catch (error) {
       debugPrint('LanNetworkProvider._loadPersisted: $error');
+    }
+  }
+
+  bool _hasStoredPair() {
+    try {
+      final Box<dynamic> meta = HiveDatabase.box(HiveBoxes.meta);
+      final String? host = meta.get(_pairedHostKey)?.toString();
+      return host != null && host.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool _pairedMatchesStored(DiscoveredServer server) {
+    try {
+      final Box<dynamic> meta = HiveDatabase.box(HiveBoxes.meta);
+      final String? host = meta.get(_pairedHostKey)?.toString();
+      return host != null &&
+          host.toLowerCase() == server.hostname.toLowerCase();
+    } catch (_) {
+      return false;
     }
   }
 
@@ -242,6 +365,10 @@ class LanNetworkProvider extends ChangeNotifier {
     await meta.put(_pairedHostKey, server.hostname);
     await meta.put(_pairedPortKey, server.httpPort);
     await meta.put(_pairedNameKey, server.displayName);
+    final String? ip = server.replyFromIp?.trim();
+    if (ip != null && ip.isNotEmpty) {
+      await meta.put(_pairedIpKey, ip);
+    }
   }
 
   Future<void> _clearPaired() async {
@@ -249,6 +376,7 @@ class LanNetworkProvider extends ChangeNotifier {
     await meta.delete(_pairedHostKey);
     await meta.delete(_pairedPortKey);
     await meta.delete(_pairedNameKey);
+    await meta.delete(_pairedIpKey);
   }
 
   void _setStatus(LanConnectionStatus status, String message) {
@@ -258,6 +386,7 @@ class LanNetworkProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _cancelReconnect();
     _serverService.stop();
     super.dispose();
   }

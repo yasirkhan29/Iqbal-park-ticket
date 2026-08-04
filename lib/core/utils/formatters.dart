@@ -10,6 +10,18 @@ String formatDateTime(DateTime date) {
   return '${formatShortDate(date)} $hour:$minute $suffix';
 }
 
+/// Single-line table/PDF timestamp, e.g. `03-08-26 07:24PM`.
+String formatDateTimeCompact(DateTime date) {
+  final String day = date.day.toString().padLeft(2, '0');
+  final String month = date.month.toString().padLeft(2, '0');
+  final String year = (date.year % 100).toString().padLeft(2, '0');
+  final String hour =
+      (date.hour % 12 == 0 ? 12 : date.hour % 12).toString().padLeft(2, '0');
+  final String minute = date.minute.toString().padLeft(2, '0');
+  final String suffix = date.hour >= 12 ? 'PM' : 'AM';
+  return '$day-$month-$year $hour:$minute$suffix';
+}
+
 /// Compact receipt timestamp, e.g. `Aug 01, 2026 08:37 AM`.
 String formatReceiptDateTime(DateTime date) {
   const List<String> months = <String>[

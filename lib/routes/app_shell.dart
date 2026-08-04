@@ -10,11 +10,13 @@ import '../features/catalog/items_screen.dart';
 import '../features/closing/closing_dialog.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/order/order_screen.dart';
+import '../features/order/recent_orders_screen.dart';
 import '../features/reports/closing_report_screen.dart';
 import '../features/reports/order_report_screen.dart';
 import '../features/reports/report_shell_bridge.dart';
 import '../features/reports/reports_screen.dart';
 import '../features/reports/summary_report_screen.dart';
+import '../features/reports/ticket_return_report_screen.dart';
 import '../features/rides/ride_management_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/tickets/history_screen.dart';
@@ -85,7 +87,8 @@ class _AppShellState extends State<AppShell> {
         AppSection.reports ||
         AppSection.orderReport ||
         AppSection.summaryReport ||
-        AppSection.closingReport =>
+        AppSection.closingReport ||
+        AppSection.ticketReturn =>
           true,
         _ => false,
       };
@@ -149,6 +152,10 @@ class _AppShellState extends State<AppShell> {
                               operatorName: controller.operatorName,
                               branchName: controller.currentBranch.name,
                               isDarkMode: controller.isDarkMode,
+                              menuSections: AppSectionX.menuSectionsFor(
+                                controller.currentUser?.permissions ??
+                                    const <String>[],
+                              ),
                               onChanged: _selectSection,
                               onLogout: () {
                                 _closeMenu();
@@ -349,6 +356,8 @@ class _AppShellState extends State<AppShell> {
         return OrderScreen(controller: controller, ticketsMode: true);
       case AppSection.foodPos:
         return OrderScreen(controller: controller, ticketsMode: false);
+      case AppSection.recentOrders:
+        return RecentOrdersScreen(controller: controller);
       case AppSection.parkTickets:
         return ParkTicketsScreen(controller: controller, compact: compact);
       case AppSection.rides:
@@ -367,6 +376,8 @@ class _AppShellState extends State<AppShell> {
         return SummaryReportScreen(controller: controller);
       case AppSection.closingReport:
         return ClosingReportScreen(controller: controller);
+      case AppSection.ticketReturn:
+        return TicketReturnReportScreen(controller: controller);
       case AppSection.items:
         return ItemsScreen(
           controller: controller,

@@ -86,6 +86,12 @@ class LanConnectivityService extends ChangeNotifier {
               ? null
               : 'Paired server unreachable: ${lan.pairedServer!.hostname}',
         );
+        // Keep LanNetworkProvider status in sync without wiping local pairing.
+        if (ok) {
+          await lan.onServerReachable();
+        } else {
+          lan.onServerUnreachable();
+        }
         return ok;
       }
 

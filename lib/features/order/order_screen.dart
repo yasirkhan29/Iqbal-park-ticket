@@ -15,6 +15,7 @@ import '../../models/order_record.dart';
 import '../../models/ticket_record.dart';
 import '../../providers/app_controller.dart';
 import '../../providers/food_order_provider.dart';
+import '../../providers/printer_provider.dart';
 import '../printer/print_dialog.dart';
 
 /// Live ordering screen backed by the remote food list and save order APIs.
@@ -46,6 +47,9 @@ class _OrderScreenState extends State<OrderScreen> {
   bool _printQueueBusy = false;
 
   bool get _showTickets => widget.ticketsMode;
+
+  bool get _canReturn =>
+      widget.controller.currentUser?.canProcessReturn ?? false;
 
   @override
   void initState() {
@@ -108,7 +112,12 @@ class _OrderScreenState extends State<OrderScreen> {
 
   void _setQuantity(FoodMenuItem item, int quantity) {
     setState(() {
-      if (quantity <= 0) {
+      // Without return permission, qty must stay positive.
+      if (quantity < 0 && !_canReturn) {
+        _selected.remove(item.id);
+        return;
+      }
+      if (quantity == 0) {
         _selected.remove(item.id);
         return;
       }
@@ -121,6 +130,15 @@ class _OrderScreenState extends State<OrderScreen> {
           );
       _selected[item.id] = current.copyWith(quantity: quantity);
     });
+  }
+
+  void _decreaseQuantity(FoodMenuItem item, int currentQty) {
+    // With return permission: 1 → -1 (skip 0) so minus starts a return line.
+    if (_canReturn && currentQty == 1) {
+      _setQuantity(item, -1);
+      return;
+    }
+    _setQuantity(item, currentQty - 1);
   }
 
   void _setVariant(FoodMenuItem item, FoodVariant variant) {
@@ -148,15 +166,22 @@ class _OrderScreenState extends State<OrderScreen> {
     final DateTime now = DateTime.now();
     // Snapshot cart in MENU order before clearing / async work.
     final List<_SelectedFoodLine> cartLines = _linesInMenuOrder(provider);
+    final bool isReturn = cartLines.every(
+      (_SelectedFoodLine l) => l.quantity < 0,
+    );
+    final String margeId = now.microsecondsSinceEpoch.toString();
     final Map<String, dynamic> payload = <String, dynamic>{
       'orders': <Map<String, dynamic>>[
         <String, dynamic>{
           'order_date': _formatDate(now),
           'order_time': _formatTime(now),
-          'marge_order_id': now.microsecondsSinceEpoch.toString(),
+          'marge_order_id': margeId,
           'user_by': userId,
           'total_amount': _total,
           'paid_amount': _total,
+          'is_return': isReturn || cartLines.any(
+                (_SelectedFoodLine l) => l.quantity < 0,
+              ),
           'sub': cartLines
               .map(
                 (_SelectedFoodLine line) => <String, dynamic>{
@@ -174,22 +199,46 @@ class _OrderScreenState extends State<OrderScreen> {
     setState(() => _printQueueBusy = true);
 
     try {
-      // Offline-first: Hive local order always; server when LAN available.
+      // Hive-first: sales + returns always land in local store, then sync.
+      OrderRecord localOrder = _buildLocalOrder(
+        savedOrder: null,
+        createdAt: now,
+        offlineId: margeId,
+        lines: cartLines,
+      );
+      await widget.controller.addPlacedOrderAndWait(localOrder);
+
       final FoodOrderSaveResult result = await provider.saveOrder(payload);
       if (!mounted) return;
 
       final RemoteSavedOrder? first =
           result.remoteOrders.isEmpty ? null : result.remoteOrders.first;
-      final OrderRecord localOrder = _buildLocalOrder(
-        savedOrder: first,
-        createdAt: now,
-        offlineId: result.localOrderId,
-        lines: cartLines,
-      );
-      widget.controller.addPlacedOrder(localOrder);
+      if (first != null) {
+        // Refresh local id with server invoice when available.
+        final OrderRecord synced = _buildLocalOrder(
+          savedOrder: first,
+          createdAt: now,
+          offlineId: result.localOrderId,
+          lines: cartLines,
+        );
+        // Replace offline row with server-backed id when different.
+        if (synced.orderId != localOrder.orderId) {
+          widget.controller.replacePlacedOrder(
+            oldOrderId: localOrder.orderId,
+            order: synced,
+          );
+          localOrder = synced;
+        }
+      }
 
       final String summary;
-      if (result.queuedOffline) {
+      if (isReturn || localOrder.hasReturnLines) {
+        summary = result.queuedOffline
+            ? 'Return saved offline (Hive). Will sync when LAN is back.'
+            : first == null
+                ? 'Return saved successfully.'
+                : 'Return ${first.saleInvoice} saved. Token ${first.tokenNo}.';
+      } else if (result.queuedOffline) {
         summary =
             'Order saved offline (Hive). Will sync when LAN is back.';
       } else if (first == null) {
@@ -203,15 +252,19 @@ class _OrderScreenState extends State<OrderScreen> {
       setState(() => _lastSavedSummary = summary);
       showGlassSnackBar(context, summary);
 
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (BuildContext dialogContext) => PrintDialog(
-          order: localOrder,
-          // Ticket Booking: 1 ticket → 1 receipt, 3 → 3, 4 → 4.
-          oneSlipPerTicket: widget.ticketsMode,
-        ),
-      );
+      final bool showPrintPopup =
+          context.read<PrinterProvider>().config.showPrintPopup;
+      if (showPrintPopup) {
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (BuildContext dialogContext) => PrintDialog(
+            order: localOrder,
+            // Ticket Booking: 1 ticket → 1 receipt, 3 → 3, 4 → 4.
+            oneSlipPerTicket: widget.ticketsMode,
+          ),
+        );
+      }
 
       if (!mounted) return;
       setState(() {
@@ -280,9 +333,11 @@ class _OrderScreenState extends State<OrderScreen> {
             ? 'OFF-$offlineId'
             : _buildOrderId(null, createdAt));
 
+    // Only positive qty issues printable tickets; return lines are negative.
     final int ticketCount = lines.fold<int>(
       0,
-      (int sum, _SelectedFoodLine line) => sum + line.quantity,
+      (int sum, _SelectedFoodLine line) =>
+          sum + (line.quantity > 0 ? line.quantity : 0),
     );
     final String branchId = widget.controller.currentBranchId;
     final List<AllocatedTicketNumber> numbers =
@@ -322,6 +377,9 @@ class _OrderScreenState extends State<OrderScreen> {
       userName: widget.controller.operatorName,
       createdAt: createdAt,
       paymentMethod: PaymentMethod.cash,
+      source: widget.ticketsMode
+          ? OrderSource.ticketBooking
+          : OrderSource.foodPos,
       lines: lines
           .map(
             (_SelectedFoodLine line) => OrderLine(
@@ -617,9 +675,11 @@ class _OrderScreenState extends State<OrderScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            _itemCount == 0
+            _selected.isEmpty
                 ? 'Select food items from the list.'
-                : '$_itemCount item${_itemCount == 1 ? '' : 's'} selected',
+                : _itemCount < 0
+                    ? 'Return order ($_itemCount)'
+                    : '$_itemCount item${_itemCount == 1 ? '' : 's'} selected',
             style: TextStyle(color: AppUi.muted(context)),
           ),
           if (_lastSavedSummary != null) ...<Widget>[
@@ -647,11 +707,12 @@ class _OrderScreenState extends State<OrderScreen> {
                       final _SelectedFoodLine line = lines[index];
                       return _SelectedFoodCard(
                         line: line,
+                        canReturn: _canReturn,
                         onRemove: () => _setQuantity(line.item, 0),
                         onIncrease: () =>
                             _setQuantity(line.item, line.quantity + 1),
                         onDecrease: () =>
-                            _setQuantity(line.item, line.quantity - 1),
+                            _decreaseQuantity(line.item, line.quantity),
                         onSetQuantity: (int value) =>
                             _setQuantity(line.item, value),
                       );
@@ -680,7 +741,11 @@ class _OrderScreenState extends State<OrderScreen> {
           ),
           const SizedBox(height: 10),
           GlassButton(
-            label: _itemCount == 0 ? 'Save Order' : 'Save Order ($_itemCount)',
+            label: _selected.isEmpty
+                ? 'Save Order'
+                : _itemCount < 0
+                    ? 'Save Return ($_itemCount)'
+                    : 'Save Order ($_itemCount)',
             icon: Icons.save_alt_outlined,
             expand: true,
             loading: provider.isSaving,
@@ -709,7 +774,7 @@ class _OrderMenuTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool selected = quantity > 0;
+    final bool selected = quantity != 0;
     return InkWell(
       onTap: onToggle,
       borderRadius: BorderRadius.circular(18),
@@ -829,11 +894,13 @@ class _QuantityField extends StatefulWidget {
     required this.quantity,
     required this.accent,
     required this.onChanged,
+    this.allowNegative = false,
   });
 
   final int quantity;
   final Color accent;
   final ValueChanged<int> onChanged;
+  final bool allowNegative;
 
   @override
   State<_QuantityField> createState() => _QuantityFieldState();
@@ -870,9 +937,13 @@ class _QuantityFieldState extends State<_QuantityField> {
 
   void _commit() {
     final String raw = _controller.text.trim();
-    if (raw.isEmpty) return;
+    if (raw.isEmpty || raw == '-') return;
     final int? parsed = int.tryParse(raw);
     if (parsed == null) return;
+    if (parsed < 0 && !widget.allowNegative) {
+      widget.onChanged(parsed.abs());
+      return;
+    }
     widget.onChanged(parsed);
   }
 
@@ -888,14 +959,19 @@ class _QuantityFieldState extends State<_QuantityField> {
     return TextField(
       controller: _controller,
       focusNode: _focusNode,
-      keyboardType: TextInputType.number,
+      keyboardType: widget.allowNegative
+          ? const TextInputType.numberWithOptions(signed: true)
+          : TextInputType.number,
       inputFormatters: <TextInputFormatter>[
-        FilteringTextInputFormatter.digitsOnly,
-        LengthLimitingTextInputFormatter(4),
+        if (widget.allowNegative)
+          FilteringTextInputFormatter.allow(RegExp(r'^-?\d{0,4}$'))
+        else
+          FilteringTextInputFormatter.digitsOnly,
+        LengthLimitingTextInputFormatter(widget.allowNegative ? 5 : 4),
       ],
       textAlign: TextAlign.center,
       style: TextStyle(
-        fontSize: 13,
+        fontSize: 16,
         fontWeight: FontWeight.w800,
         height: 1.1,
         color: AppUi.ink(context),
@@ -903,16 +979,16 @@ class _QuantityFieldState extends State<_QuantityField> {
       decoration: InputDecoration(
         isDense: true,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
         filled: true,
         fillColor: AppUi.fill(context),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(10),
           borderSide: BorderSide(color: AppUi.border(context)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: widget.accent, width: 1.2),
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: widget.accent, width: 1.4),
         ),
       ),
       onSubmitted: (_) => _commit(),
@@ -923,6 +999,7 @@ class _QuantityFieldState extends State<_QuantityField> {
 class _SelectedFoodCard extends StatelessWidget {
   const _SelectedFoodCard({
     required this.line,
+    required this.canReturn,
     required this.onRemove,
     required this.onIncrease,
     required this.onDecrease,
@@ -930,6 +1007,7 @@ class _SelectedFoodCard extends StatelessWidget {
   });
 
   final _SelectedFoodLine line;
+  final bool canReturn;
   final VoidCallback onRemove;
   final VoidCallback onIncrease;
   final VoidCallback onDecrease;
@@ -937,12 +1015,15 @@ class _SelectedFoodCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const Color accent = Color(0xFF2ED47A);
+    final bool isReturn = line.quantity < 0;
+    final Color accent =
+        isReturn ? const Color(0xFFE85D5D) : const Color(0xFF2ED47A);
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 8, 6, 8),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
         color: AppUi.fillStrong(context),
+        border: isReturn ? Border.all(color: alpha(accent, 0.45)) : null,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -977,8 +1058,10 @@ class _SelectedFoodCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'PKR ${line.lineTotal.toStringAsFixed(0)}',
-                  style: const TextStyle(
+                  isReturn
+                      ? 'Return  PKR ${line.lineTotal.toStringAsFixed(0)}'
+                      : 'PKR ${line.lineTotal.toStringAsFixed(0)}',
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 12,
                     color: accent,
@@ -1009,23 +1092,24 @@ class _SelectedFoodCard extends StatelessWidget {
                 children: <Widget>[
                   _RoundIconButton(
                     icon: Icons.remove,
-                    size: 26,
+                    size: 36,
                     onTap: onDecrease,
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 6),
                   SizedBox(
-                    width: 44,
-                    height: 26,
+                    width: 56,
+                    height: 36,
                     child: _QuantityField(
                       quantity: line.quantity,
                       accent: accent,
+                      allowNegative: canReturn,
                       onChanged: onSetQuantity,
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 6),
                   _RoundIconButton(
                     icon: Icons.add,
-                    size: 26,
+                    size: 36,
                     onTap: onIncrease,
                   ),
                 ],

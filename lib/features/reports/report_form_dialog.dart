@@ -40,7 +40,8 @@ String _periodLabel(DateTime from, DateTime to) {
   final String a = formatShortDate(from);
   final String b = formatShortDate(to);
   if (a == b) return a;
-  return '$a → $b';
+  // ASCII hyphen — PDF fonts often lack → / – glyphs.
+  return '$a - $b';
 }
 
 /// Shared create / edit form used by Generate Report and Saved Reports.

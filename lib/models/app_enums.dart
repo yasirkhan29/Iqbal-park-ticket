@@ -5,6 +5,7 @@ enum AppSection {
   // New flow (server-driven)
   order,
   foodPos,
+  recentOrders,
   // Legacy flow (still available)
   parkTickets,
   rides,
@@ -21,6 +22,7 @@ enum AppSection {
   orderReport,
   summaryReport,
   closingReport,
+  ticketReturn,
   settings,
 }
 
@@ -63,9 +65,11 @@ extension AppSectionX on AppSection {
         AppSection.dashboard => 'Dashboard',
         AppSection.order => 'Ticket Booking',
         AppSection.foodPos => 'Food POS',
+        AppSection.recentOrders => 'Recent Orders',
         AppSection.orderReport => 'Order Report',
         AppSection.summaryReport => 'Summary Report',
         AppSection.closingReport => 'Closing Report',
+        AppSection.ticketReturn => 'Ticket Return',
         AppSection.parkTickets => 'Park Tickets',
         AppSection.rides => 'Rides',
         AppSection.booking => 'Booking',
@@ -83,9 +87,11 @@ extension AppSectionX on AppSection {
         AppSection.dashboard => Icons.dashboard_outlined,
         AppSection.order => Icons.confirmation_number_outlined,
         AppSection.foodPos => Icons.restaurant_menu,
+        AppSection.recentOrders => Icons.receipt_outlined,
         AppSection.orderReport => Icons.receipt_long_outlined,
         AppSection.summaryReport => Icons.pie_chart_outline,
         AppSection.closingReport => Icons.savings_outlined,
+        AppSection.ticketReturn => Icons.undo_outlined,
         AppSection.parkTickets => Icons.local_activity_outlined,
         AppSection.rides => Icons.terrain_outlined,
         AppSection.booking => Icons.confirmation_number_outlined,
@@ -112,7 +118,50 @@ extension AppSectionX on AppSection {
         _ => true,
       };
 
+  /// API permission keys that unlock this section. `null` = always allowed
+  /// (Dashboard). Matches both snake_case and spaced labels from userlist.
+  List<String>? get permissionKeys => switch (this) {
+        AppSection.dashboard => null,
+        AppSection.order => const <String>['ticket_booking'],
+        AppSection.foodPos => const <String>['food_pos'],
+        AppSection.recentOrders =>
+          const <String>['resent_order', 'recent_order'],
+        AppSection.items => const <String>['items'],
+        AppSection.users => const <String>['users'],
+        AppSection.settings => const <String>['settings'],
+        AppSection.reports => const <String>['reports'],
+        AppSection.orderReport => const <String>['order_report'],
+        AppSection.summaryReport => const <String>['summary_report'],
+        AppSection.closingReport => const <String>['closing_report'],
+        // Same gate as Order Report.
+        AppSection.ticketReturn => const <String>['order_report'],
+        AppSection.booking => const <String>['offline_booking', 'booking'],
+        // Legacy / hidden sections — no menu permission needed.
+        _ => const <String>[],
+      };
+
+  static String normalizePermission(String raw) =>
+      raw.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '_');
+
+  bool isAllowedBy(Iterable<String> permissions) {
+    final List<String>? keys = permissionKeys;
+    if (keys == null) return true; // Dashboard always visible.
+    if (keys.isEmpty) return false;
+    final Set<String> normalized = permissions
+        .map(normalizePermission)
+        .where((String p) => p.isNotEmpty)
+        .toSet();
+    return keys.any(normalized.contains);
+  }
+
   static List<AppSection> get menuSections => AppSection.values
       .where((AppSection section) => section.showInMenu)
       .toList();
+
+  /// Menu sections visible for the given user permissions.
+  /// Dashboard is always included; other tabs need a matching permission.
+  static List<AppSection> menuSectionsFor(Iterable<String> permissions) =>
+      menuSections
+          .where((AppSection section) => section.isAllowedBy(permissions))
+          .toList();
 }

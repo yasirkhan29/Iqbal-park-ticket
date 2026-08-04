@@ -29,6 +29,9 @@ abstract final class EntitySerializers {
       'createdAt': order.createdAt.toIso8601String(),
       'paymentMethod': order.paymentMethod.name,
       'total': order.total,
+      'source': order.source.name,
+      if (order.refOrderId != null && order.refOrderId!.isNotEmpty)
+        'refOrderId': order.refOrderId,
       'syncStatus': 'pending',
       'lines': order.lines
           .map(
@@ -77,6 +80,11 @@ abstract final class EntitySerializers {
           .map((Map ticket) => ticketFromJson(Map<String, dynamic>.from(ticket)))
           .toList(),
       total: double.tryParse((json['total'] ?? '0').toString()) ?? 0,
+      source: OrderSourceX.fromName(json['source']?.toString()),
+      refOrderId: () {
+        final String raw = (json['refOrderId'] ?? '').toString().trim();
+        return raw.isEmpty ? null : raw;
+      }(),
     );
   }
 
@@ -331,6 +339,7 @@ abstract final class EntitySerializers {
       'username': user.username,
       'password': user.passwordHash,
       'role': user.role,
+      'permissions': user.permissions,
     };
   }
 

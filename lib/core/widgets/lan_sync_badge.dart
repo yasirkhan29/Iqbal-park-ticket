@@ -17,10 +17,18 @@ class LanSyncBadge extends StatelessWidget {
         context.watch<LanConnectivityService>();
     final LanNetworkProvider network = context.watch<LanNetworkProvider>();
     final SyncService sync = context.watch<SyncService>();
-    final bool online = lanLink.lanAvailable || network.isConnected;
+    // Require a real hub link — don't treat stale "connected" as online.
+    final bool online = network.isServer
+        ? network.isConnected
+        : (lanLink.lanAvailable &&
+            network.status == LanConnectionStatus.connected);
     final int pending = sync.pendingCount;
 
-    final Color dot = online ? AppUi.accent : AppUi.danger;
+    final Color dot = online
+        ? AppUi.accent
+        : network.isReconnecting
+            ? const Color(0xFFF59E0B)
+            : AppUi.danger;
     final String roleTag = network.isServer ? 'SRV' : 'CLI';
     final String hostBit = network.isServer
         ? network.localHostname
@@ -28,15 +36,19 @@ class LanSyncBadge extends StatelessWidget {
 
     final String label;
     if (network.isServer) {
-      label = online
-          ? '$roleTag · $hostBit'
-          : '$roleTag · offline';
+      label = online ? '$roleTag · $hostBit' : '$roleTag · offline';
     } else if (network.status == LanConnectionStatus.connected) {
       label = pending > 0
           ? '$roleTag · $hostBit · $pending'
           : '$roleTag · $hostBit';
+    } else if (network.status == LanConnectionStatus.reconnecting) {
+      label = '$roleTag · waiting…';
     } else if (network.status == LanConnectionStatus.failed) {
       label = '$roleTag · failed';
+    } else if (network.pairedServer != null) {
+      label = online
+          ? '$roleTag · $hostBit'
+          : '$roleTag · ${network.pairedServer!.hostname}';
     } else {
       label = online
           ? (pending > 0 ? 'LAN · $pending pending' : 'LAN Online')

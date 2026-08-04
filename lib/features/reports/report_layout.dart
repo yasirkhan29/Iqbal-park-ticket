@@ -266,15 +266,47 @@ class ReportTh extends StatelessWidget {
     final bool dark = Theme.of(context).brightness == Brightness.dark;
     return Expanded(
       flex: flex,
-      child: Text(
-        label.toUpperCase(),
-        textAlign: end ? TextAlign.right : TextAlign.left,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.5,
-          color: dark ? const Color(0x99FFFFFF) : const Color(0xFF6A8084),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Text(
+          label.toUpperCase(),
+          textAlign: end ? TextAlign.right : TextAlign.left,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.5,
+            color: dark ? const Color(0x99FFFFFF) : const Color(0xFF6A8084),
+          ),
         ),
+      ),
+    );
+  }
+}
+
+/// Body cell for report tables — keeps columns from touching.
+class ReportTd extends StatelessWidget {
+  const ReportTd(
+    this.child, {
+    super.key,
+    this.flex = 1,
+    this.end = false,
+  });
+
+  final Widget child;
+  final int flex;
+  final bool end;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      flex: flex,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: end
+            ? Align(alignment: Alignment.centerRight, child: child)
+            : child,
       ),
     );
   }

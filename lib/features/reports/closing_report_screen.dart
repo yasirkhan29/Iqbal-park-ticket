@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/services/report_export_service.dart';
 import '../../core/utils/formatters.dart';
-import '../../core/widgets/glass_feedback.dart';
 import '../../core/widgets/shared_widgets.dart';
 import '../../models/branch.dart';
 import '../../models/closing_session.dart';
@@ -193,23 +192,6 @@ class ClosingReportScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _deleteClosing(BuildContext context, ClosingSession s) async {
-    final bool? confirmed = await showGlassConfirmDialog(
-      context,
-      title: 'Delete closing?',
-      message:
-          'Closing ${s.id} by ${s.userName} (PKR ${s.countedTotal.toStringAsFixed(0)}) will be permanently removed.',
-      confirmLabel: 'Delete',
-      destructive: true,
-      icon: Icons.delete_outline,
-    );
-    if (confirmed != true) return;
-    controller.deleteClosing(s.id);
-    if (context.mounted) {
-      showGlassSnackBar(context, 'Closing ${s.id} deleted.');
-    }
-  }
-
   Widget _sessionCard(BuildContext context, ClosingSession s) {
     final double expected = _expectedFor(s);
     final double variance = s.countedTotal - expected;
@@ -277,16 +259,6 @@ class ClosingReportScreen extends StatelessWidget {
                     : variance > 0
                         ? const Color(0xFF5CD6FF)
                         : const Color(0xFFFF6B6B),
-              ),
-              IconButton(
-                tooltip: 'Delete closing',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(
-                  Icons.delete_outline,
-                  size: 18,
-                  color: Color(0xFFFF6B6B),
-                ),
-                onPressed: () => _deleteClosing(context, s),
               ),
             ],
           ),

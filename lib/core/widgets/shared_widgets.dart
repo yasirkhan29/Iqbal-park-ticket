@@ -635,6 +635,7 @@ class AppNavDrawer extends StatelessWidget {
     required this.onChanged,
     required this.onLogout,
     required this.onToggleTheme,
+    this.menuSections,
   });
 
   final AppSection current;
@@ -644,6 +645,7 @@ class AppNavDrawer extends StatelessWidget {
   final ValueChanged<AppSection> onChanged;
   final VoidCallback onLogout;
   final VoidCallback onToggleTheme;
+  final List<AppSection>? menuSections;
 
   @override
   Widget build(BuildContext context) {
@@ -665,6 +667,7 @@ class AppNavDrawer extends StatelessWidget {
             onChanged: onChanged,
             onLogout: onLogout,
             onToggleTheme: onToggleTheme,
+            menuSections: menuSections,
           ),
         ),
       ),
@@ -682,6 +685,7 @@ class AppSideMenuPanel extends StatelessWidget {
     required this.onChanged,
     required this.onLogout,
     required this.onToggleTheme,
+    this.menuSections,
   });
 
   final AppSection current;
@@ -692,12 +696,17 @@ class AppSideMenuPanel extends StatelessWidget {
   final VoidCallback onLogout;
   final VoidCallback onToggleTheme;
 
+  /// When set, only these sections appear in the drawer (permission-filtered).
+  final List<AppSection>? menuSections;
+
   @override
   Widget build(BuildContext context) {
     final StoreSettings settings =
         context.watch<StoreSettingsProvider>().settingsOrFallback;
     final String brandName =
         settings.storeName.trim().isEmpty ? 'ParkPass' : settings.storeName;
+    final List<AppSection> sections =
+        menuSections ?? AppSectionX.menuSections;
 
     return GlassPane(
       padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
@@ -789,9 +798,9 @@ class AppSideMenuPanel extends StatelessWidget {
           const SizedBox(height: 8),
           Expanded(
             child: ListView.builder(
-              itemCount: AppSectionX.menuSections.length,
+              itemCount: sections.length,
               itemBuilder: (BuildContext context, int index) {
-                final AppSection section = AppSectionX.menuSections[index];
+                final AppSection section = sections[index];
                 final bool active = section == current;
                 final Color muted = AppUi.muted(context);
                 return Padding(
@@ -896,14 +905,18 @@ class AppSidebar extends StatelessWidget {
     required this.current,
     required this.onChanged,
     required this.onLogout,
+    this.menuSections,
   });
 
   final AppSection current;
   final ValueChanged<AppSection> onChanged;
   final VoidCallback onLogout;
+  final List<AppSection>? menuSections;
 
   @override
   Widget build(BuildContext context) {
+    final List<AppSection> sections =
+        menuSections ?? AppSectionX.menuSections;
     return SizedBox(
       width: 228,
       child: GlassPane(
@@ -913,7 +926,7 @@ class AppSidebar extends StatelessWidget {
             Expanded(
               child: SingleChildScrollView(
                 child: Column(
-                  children: AppSectionX.menuSections.map((AppSection section) {
+                  children: sections.map((AppSection section) {
                     final bool active = section == current;
                     final Color muted = AppUi.muted(context);
                     return Padding(
@@ -1069,19 +1082,23 @@ class CompactTabs extends StatelessWidget {
     super.key,
     required this.current,
     required this.onChanged,
+    this.menuSections,
   });
 
   final AppSection current;
   final ValueChanged<AppSection> onChanged;
+  final List<AppSection>? menuSections;
 
   @override
   Widget build(BuildContext context) {
+    final List<AppSection> sections =
+        menuSections ?? AppSectionX.menuSections;
     return GlassPane(
       padding: const EdgeInsets.all(10),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
-          children: AppSectionX.menuSections.map((AppSection section) {
+          children: sections.map((AppSection section) {
             return Padding(
               padding: const EdgeInsets.only(right: 8),
               child: ChoiceChip(

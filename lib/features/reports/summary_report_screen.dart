@@ -200,7 +200,7 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
         o.paymentMethod.label,
         () => _Aggregate(id: o.paymentMethod.label, name: o.paymentMethod.label),
       );
-      agg.count += o.ticketCount;
+      agg.count += o.netUnitCount;
       agg.total += o.total;
     }
     return byPay.values.toList()
@@ -217,7 +217,7 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
     final double grandTotal =
         orders.fold<double>(0, (double a, OrderRecord o) => a + o.total);
     final int grandTickets =
-        orders.fold<int>(0, (int a, OrderRecord o) => a + o.ticketCount);
+        orders.fold<int>(0, (int a, OrderRecord o) => a + o.netUnitCount);
 
     return ReportPageBody(
       children: <Widget>[
@@ -323,7 +323,7 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
     final double cashTotal =
         cashOrders.fold<double>(0, (double a, OrderRecord o) => a + o.total);
     final int cashTickets =
-        cashOrders.fold<int>(0, (int a, OrderRecord o) => a + o.ticketCount);
+        cashOrders.fold<int>(0, (int a, OrderRecord o) => a + o.netUnitCount);
     final List<_Aggregate> cashItems = _aggregateItems(cashOrders);
     final double cashShare =
         filteredGrandTotal == 0 ? 0 : cashTotal / filteredGrandTotal * 100;
@@ -392,7 +392,9 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
             const Row(
               children: <Widget>[
                 ReportTh('Sr', flex: 1),
-                ReportTh('Item', flex: 4),
+                ReportTh('Item', flex: 3),
+                ReportTh('Type', flex: 1),
+                ReportTh('Price', end: true, flex: 1),
                 ReportTh('Qty', flex: 1),
                 ReportTh('Total', end: true, flex: 2),
               ],
@@ -400,31 +402,59 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
             Divider(height: 16, color: AppUi.border(context)),
             ...cashItems.asMap().entries.map((MapEntry<int, _Aggregate> e) {
               final _Aggregate a = e.value;
+              final bool isReturn = a.count < 0 || a.total < 0;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(
                   children: <Widget>[
-                    Expanded(
+                    ReportTd(
                       flex: 1,
-                      child: Text(
+                      Text(
                         '${e.key + 1}',
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
-                    Expanded(
-                      flex: 4,
-                      child: Text(
+                    ReportTd(
+                      flex: 3,
+                      Text(
                         a.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: isReturn ? const Color(0xFFE85D5D) : null,
+                        ),
                       ),
                     ),
-                    Expanded(flex: 1, child: Text('${a.count}')),
-                    Expanded(
+                    ReportTd(flex: 1, _typeLabel(isReturn)),
+                    ReportTd(
+                      flex: 1,
+                      end: true,
+                      Text(
+                        a.unitPrice > 0
+                            ? a.unitPrice.toStringAsFixed(0)
+                            : '-',
+                        textAlign: TextAlign.right,
+                      ),
+                    ),
+                    ReportTd(
+                      flex: 1,
+                      Text(
+                        '${a.count}',
+                        style: TextStyle(
+                          fontWeight: isReturn ? FontWeight.w800 : null,
+                          color: isReturn ? const Color(0xFFE85D5D) : null,
+                        ),
+                      ),
+                    ),
+                    ReportTd(
                       flex: 2,
-                      child: Text(
+                      end: true,
+                      Text(
                         'PKR ${a.total.toStringAsFixed(0)}',
                         textAlign: TextAlign.right,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: isReturn ? const Color(0xFFE85D5D) : null,
+                        ),
                       ),
                     ),
                   ],
@@ -443,35 +473,60 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
             const Row(
               children: <Widget>[
                 ReportTh('Receipt', flex: 2),
-                ReportTh('Time', flex: 2),
+                ReportTh('Type', flex: 1),
+                ReportTh('Date', flex: 2),
                 ReportTh('Tickets', flex: 1),
                 ReportTh('Amount', end: true, flex: 2),
               ],
             ),
             Divider(height: 16, color: AppUi.border(context)),
             ...cashOrders.take(50).map((OrderRecord o) {
+              final bool isReturn =
+                  o.isReturnOrder || o.total < 0 || o.hasReturnLines;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(
                   children: <Widget>[
-                    Expanded(
+                    ReportTd(
                       flex: 2,
-                      child: Text(
+                      Text(
                         o.orderId,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: isReturn ? const Color(0xFFE85D5D) : null,
+                        ),
                       ),
                     ),
-                    Expanded(
+                    ReportTd(flex: 1, _typeLabel(isReturn)),
+                    ReportTd(
                       flex: 2,
-                      child: Text(formatDateTime(o.createdAt)),
+                      Text(
+                        formatDateTimeCompact(o.createdAt),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                    Expanded(flex: 1, child: Text('${o.ticketCount}')),
-                    Expanded(
+                    ReportTd(
+                      flex: 1,
+                      Text(
+                        '${o.netUnitCount}',
+                        style: TextStyle(
+                          fontWeight: isReturn ? FontWeight.w800 : null,
+                          color: isReturn ? const Color(0xFFE85D5D) : null,
+                        ),
+                      ),
+                    ),
+                    ReportTd(
                       flex: 2,
-                      child: Text(
+                      end: true,
+                      Text(
                         'PKR ${o.total.toStringAsFixed(0)}',
                         textAlign: TextAlign.right,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: isReturn ? const Color(0xFFE85D5D) : null,
+                        ),
                       ),
                     ),
                   ],
@@ -545,17 +600,29 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
     final double grandTotal =
         orders.fold<double>(0, (double a, OrderRecord o) => a + o.total);
     final int grandTickets =
-        orders.fold<int>(0, (int a, OrderRecord o) => a + o.ticketCount);
+        orders.fold<int>(0, (int a, OrderRecord o) => a + o.netUnitCount);
 
     ReportTableSection section(String title, List<_Aggregate> rows) {
       return ReportTableSection(
         title: title,
-        headers: const <String>['Sr', 'Title', 'Qty', 'Total (PKR)', 'Share %'],
+        headers: const <String>[
+          'Sr',
+          'Title',
+          'Type',
+          'Price',
+          'Qty',
+          'Total (PKR)',
+          'Share %',
+        ],
         rows: <List<String>>[
           for (int i = 0; i < rows.length; i++)
             <String>[
               '${i + 1}',
               rows[i].name,
+              (rows[i].count < 0 || rows[i].total < 0) ? 'Return' : 'Sale',
+              rows[i].unitPrice > 0
+                  ? rows[i].unitPrice.toStringAsFixed(0)
+                  : '-',
               '${rows[i].count}',
               rows[i].total.toStringAsFixed(0),
               grandTotal == 0
@@ -574,7 +641,7 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
     return ReportDocument(
       title: 'Summary Report',
       subtitle:
-          '${formatShortDate(_filters.from)} – ${formatShortDate(_filters.to)}',
+          '${formatShortDate(_filters.from)} - ${formatShortDate(_filters.to)}',
       stats: <ReportStat>[
         ReportStat('Total Sales', 'PKR ${grandTotal.toStringAsFixed(0)}'),
         ReportStat('Tickets Sold', '$grandTickets'),
@@ -585,12 +652,25 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
       sections: <ReportTableSection>[
         ReportTableSection(
           title: 'Cash Receipt Summary — Items',
-          headers: const <String>['Sr', 'Item', 'Qty', 'Total (PKR)'],
+          headers: const <String>[
+            'Sr',
+            'Item',
+            'Type',
+            'Price',
+            'Qty',
+            'Total (PKR)',
+          ],
           rows: <List<String>>[
             for (int i = 0; i < cashItems.length; i++)
               <String>[
                 '${i + 1}',
                 cashItems[i].name,
+                (cashItems[i].count < 0 || cashItems[i].total < 0)
+                    ? 'Return'
+                    : 'Sale',
+                cashItems[i].unitPrice > 0
+                    ? cashItems[i].unitPrice.toStringAsFixed(0)
+                    : '-',
                 '${cashItems[i].count}',
                 cashItems[i].total.toStringAsFixed(0),
               ],
@@ -598,13 +678,22 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
         ),
         ReportTableSection(
           title: 'Cash Receipts',
-          headers: const <String>['Receipt', 'Time', 'Tickets', 'Amount (PKR)'],
+          headers: const <String>[
+            'Receipt',
+            'Type',
+            'Date',
+            'Tickets',
+            'Amount (PKR)',
+          ],
           rows: <List<String>>[
             for (final OrderRecord o in cashOrders.take(100))
               <String>[
                 o.orderId,
-                formatDateTime(o.createdAt),
-                '${o.ticketCount}',
+                (o.isReturnOrder || o.total < 0 || o.hasReturnLines)
+                    ? 'Return'
+                    : 'Sale',
+                formatDateTimeCompact(o.createdAt),
+                '${o.netUnitCount}',
                 o.total.toStringAsFixed(0),
               ],
           ],
@@ -622,8 +711,10 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
     List<_Aggregate> rows,
     double grandTotal,
   ) {
-    final double maxVal =
-        rows.fold<double>(0, (double a, _Aggregate r) => r.total > a ? r.total : a);
+    final double maxVal = rows.fold<double>(
+      0,
+      (double a, _Aggregate r) => r.total.abs() > a ? r.total.abs() : a,
+    );
 
     return ReportCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -643,7 +734,9 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
             const Row(
               children: <Widget>[
                 ReportTh('Sr', flex: 1),
-                ReportTh('Title', flex: 4),
+                ReportTh('Title', flex: 3),
+                ReportTh('Type', flex: 1),
+                ReportTh('Price', end: true, flex: 1),
                 ReportTh('Qty', flex: 1),
                 ReportTh('Total', end: true, flex: 2),
                 ReportTh('Share', end: true, flex: 1),
@@ -653,6 +746,7 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
             ...rows.asMap().entries.map((MapEntry<int, _Aggregate> entry) {
               final int sr = entry.key + 1;
               final _Aggregate a = entry.value;
+              final bool isReturn = a.count < 0 || a.total < 0;
               final double share =
                   grandTotal == 0 ? 0 : a.total / grandTotal * 100;
               return Padding(
@@ -661,32 +755,62 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
                   children: <Widget>[
                     Row(
                       children: <Widget>[
-                        Expanded(
+                        ReportTd(
                           flex: 1,
-                          child: Text(
+                          Text(
                             '$sr',
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
-                        Expanded(
-                          flex: 4,
-                          child: Text(
+                        ReportTd(
+                          flex: 3,
+                          Text(
                             a.name,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: isReturn ? const Color(0xFFE85D5D) : null,
+                            ),
                           ),
                         ),
-                        Expanded(flex: 1, child: Text('${a.count}')),
-                        Expanded(
+                        ReportTd(flex: 1, _typeLabel(isReturn)),
+                        ReportTd(
+                          flex: 1,
+                          end: true,
+                          Text(
+                            a.unitPrice > 0
+                                ? a.unitPrice.toStringAsFixed(0)
+                                : '-',
+                            textAlign: TextAlign.right,
+                          ),
+                        ),
+                        ReportTd(
+                          flex: 1,
+                          Text(
+                            '${a.count}',
+                            style: TextStyle(
+                              fontWeight: isReturn ? FontWeight.w800 : null,
+                              color:
+                                  isReturn ? const Color(0xFFE85D5D) : null,
+                            ),
+                          ),
+                        ),
+                        ReportTd(
                           flex: 2,
-                          child: Text(
+                          end: true,
+                          Text(
                             'PKR ${a.total.toStringAsFixed(0)}',
                             textAlign: TextAlign.right,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color:
+                                  isReturn ? const Color(0xFFE85D5D) : null,
+                            ),
                           ),
                         ),
-                        Expanded(
+                        ReportTd(
                           flex: 1,
-                          child: Text(
+                          end: true,
+                          Text(
                             '${share.toStringAsFixed(1)}%',
                             textAlign: TextAlign.right,
                           ),
@@ -697,11 +821,18 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(999),
                       child: LinearProgressIndicator(
-                        value: maxVal == 0 ? 0 : a.total / maxVal,
+                        value: maxVal == 0 ? 0 : a.total.abs() / maxVal,
                         minHeight: 6,
-                        backgroundColor: alpha(const Color(0xFF2ED47A), 0.12),
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          Color(0xFF2ED47A),
+                        backgroundColor: alpha(
+                          isReturn
+                              ? const Color(0xFFE85D5D)
+                              : const Color(0xFF2ED47A),
+                          0.12,
+                        ),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          isReturn
+                              ? const Color(0xFFE85D5D)
+                              : const Color(0xFF2ED47A),
                         ),
                       ),
                     ),
@@ -711,6 +842,17 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
             }),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _typeLabel(bool isReturn) {
+    return Text(
+      isReturn ? 'Return' : 'Sale',
+      style: TextStyle(
+        fontWeight: FontWeight.w800,
+        fontSize: 12,
+        color: isReturn ? const Color(0xFFE85D5D) : const Color(0xFF2ED47A),
       ),
     );
   }

@@ -3,13 +3,15 @@ import 'package:provider/provider.dart';
 
 import '../../core/widgets/shared_widgets.dart';
 import '../../models/booking_record.dart';
+import '../../models/printer_config.dart';
 import '../../models/store_settings.dart';
 import '../../models/ticket_record.dart';
+import '../../providers/printer_provider.dart';
 import '../../providers/store_settings_provider.dart';
 import 'compact_pos_receipt.dart';
 
 /// Compact receipt for booking / park-tickets (same thermal layout as POS).
-class LegacyPrintDialog extends StatelessWidget {
+class LegacyPrintDialog extends StatefulWidget {
   const LegacyPrintDialog({
     super.key,
     required this.bookings,
@@ -31,10 +33,21 @@ class LegacyPrintDialog extends StatelessWidget {
   final List<BookingRecord> bookings;
   final String branchName;
 
+  @override
+  State<LegacyPrintDialog> createState() => _LegacyPrintDialogState();
+}
+
+class _LegacyPrintDialogState extends State<LegacyPrintDialog> {
+  int _printed = 0;
+  int _total = 0;
+  bool _printing = false;
+  bool _printDone = false;
+  String? _printError;
+
   List<(BookingRecord, TicketRecord)> get _tickets {
     final List<(BookingRecord, TicketRecord)> items =
         <(BookingRecord, TicketRecord)>[];
-    for (final BookingRecord booking in bookings) {
+    for (final BookingRecord booking in widget.bookings) {
       for (final TicketRecord ticket in booking.tickets) {
         items.add((booking, ticket));
       }
@@ -48,11 +61,102 @@ class LegacyPrintDialog extends StatelessWidget {
     return items;
   }
 
+  List<ThermalSlip> _buildThermalSlips() {
+    final List<(BookingRecord, TicketRecord)> tickets = _tickets;
+    return <ThermalSlip>[
+      for (int i = 0; i < tickets.length; i++)
+        ThermalSlip(
+          storeName: 'Iqbal Park Ticket',
+          createdAt: tickets[i].$1.createdAt,
+          tokenNo:
+              tickets[i].$2.sequenceNo > 0 ? tickets[i].$2.sequenceNo : i + 1,
+          lines: <ThermalSlipLine>[
+            ThermalSlipLine(
+              title: tickets[i].$2.rideName,
+              unitPrice: tickets[i].$2.price,
+              quantity: 1,
+            ),
+          ],
+          total: tickets[i].$2.price,
+        ),
+    ];
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _autoPrint());
+  }
+
+  bool get _isHardPrintError =>
+      _printError != null &&
+      _printError != 'No printer selected — preview only' &&
+      _printError != 'Preview mode — not printed';
+
+  Future<void> _autoPrint() async {
+    if (!mounted) return;
+    final PrinterProvider printer = context.read<PrinterProvider>();
+    final List<ThermalSlip> slips = _buildThermalSlips();
+    setState(() {
+      _total = slips.length;
+      _printed = 0;
+      _printError = null;
+    });
+
+    if (printer.isPreviewMode) {
+      setState(() {
+        _printDone = true;
+        _printed = slips.length;
+        _printError = 'Preview mode — not printed';
+      });
+      return;
+    }
+
+    if (!printer.shouldPrint) {
+      setState(() {
+        _printDone = true;
+        _printError = 'No printer selected — preview only';
+      });
+      return;
+    }
+
+    setState(() => _printing = true);
+    final bool ok = await printer.printSlips(
+      slips,
+      onProgress: (int printed, int total) {
+        if (!mounted) return;
+        setState(() {
+          _printed = printed;
+          _total = total;
+        });
+      },
+    );
+    if (!mounted) return;
+    setState(() {
+      _printing = false;
+      _printDone = true;
+      if (!ok) {
+        _printError = printer.lastError ?? 'Print failed';
+      }
+    });
+  }
+
+  Future<void> _retryPrint() async {
+    setState(() {
+      _printDone = false;
+      _printError = null;
+    });
+    await _autoPrint();
+  }
+
   @override
   Widget build(BuildContext context) {
     final StoreSettings settings =
         context.watch<StoreSettingsProvider>().settingsOrFallback;
+    final PrinterProvider printer = context.watch<PrinterProvider>();
     final List<(BookingRecord, TicketRecord)> tickets = _tickets;
+    final double progress =
+        _total <= 0 ? 0 : (_printed / _total).clamp(0.0, 1.0);
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -77,6 +181,7 @@ class LegacyPrintDialog extends StatelessWidget {
                     ),
                   ),
                   IconButton(
+                    tooltip: 'Close',
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close),
                   ),
@@ -85,6 +190,86 @@ class LegacyPrintDialog extends StatelessWidget {
               Text(
                 '${settings.storeName} · ${tickets.length} slip(s)',
                 style: TextStyle(fontSize: 12, color: AppUi.muted(context)),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: <Widget>[
+                  Icon(
+                    printer.isPreviewMode
+                        ? Icons.visibility_outlined
+                        : Icons.print_outlined,
+                    size: 14,
+                    color: printer.shouldPrint && printer.connected
+                        ? const Color(0xFF2ED47A)
+                        : AppUi.muted(context),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      printer.isPreviewMode
+                          ? 'Preview mode'
+                          : printer.shouldPrint
+                              ? printer.printerLabel
+                              : 'No printer selected',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppUi.muted(context),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      _printing
+                          ? 'Printing $_printed of $_total…'
+                          : printer.isPreviewMode
+                              ? 'Preview only — $_total receipt'
+                                  '${_total == 1 ? '' : 's'}'
+                              : _printDone &&
+                                      _printError == null &&
+                                      printer.shouldPrint
+                                  ? 'Printed $_printed of $_total'
+                                  : _printError ??
+                                      (printer.shouldPrint
+                                          ? 'Ready'
+                                          : 'Set Printer mode + printer in Settings'),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: _isHardPrintError
+                            ? const Color(0xFFEF4444)
+                            : AppUi.muted(context),
+                      ),
+                    ),
+                  ),
+                  if (_printDone &&
+                      _isHardPrintError &&
+                      printer.shouldPrint &&
+                      !_printing)
+                    TextButton(
+                      onPressed: _retryPrint,
+                      child: const Text('Retry'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: _printing || _printDone ? progress : 0,
+                  minHeight: 8,
+                  backgroundColor: AppUi.fillStrong(context),
+                  color: _isHardPrintError
+                      ? const Color(0xFFEF4444)
+                      : const Color(0xFF2ED47A),
+                ),
               ),
               const SizedBox(height: 10),
               Expanded(
