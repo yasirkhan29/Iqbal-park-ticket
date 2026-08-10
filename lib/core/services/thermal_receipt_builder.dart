@@ -13,18 +13,18 @@ class ThermalReceiptBuilder {
     return _cachedProfile ??= await CapabilityProfile.load();
   }
 
-  static String _rs(double value) {
-    final String fixed = value.toStringAsFixed(2);
-    final List<String> parts = fixed.split('.');
-    final String whole = parts[0].replaceAllMapped(
-      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
-      (Match m) => '${m[1]},',
-    );
-    return 'Rs $whole.${parts[1]}';
-  }
-
   static PaperSize paperSizeFor(int widthMm) =>
       widthMm <= 58 ? PaperSize.mm58 : PaperSize.mm80;
+
+  /// Max printable chars for the configured roll (keeps a 1-char margin).
+  static int _charsPerLine(int widthMm) => widthMm <= 58 ? 31 : 47;
+
+  static String _fit(String text, int maxChars) {
+    final String t = text.trim();
+    if (t.length <= maxChars) return t;
+    if (maxChars <= 1) return t.substring(0, maxChars);
+    return '${t.substring(0, maxChars - 1)}.';
+  }
 
   /// One slip — used when building a multi-slip high-speed batch.
   static List<int> buildWithGenerator({
@@ -33,16 +33,23 @@ class ThermalReceiptBuilder {
     required Generator generator,
   }) {
     final List<int> bytes = <int>[];
+    final int lineChars = _charsPerLine(config.paperWidthMm);
+    // Amount column needs room for e.g. `Rs 10,000` — use half the line.
+    const int amountCols = 5;
+    const int itemCols = 7;
+    final int amountChars = (lineChars * amountCols / 12).floor();
+    final int itemChars = lineChars - amountChars;
 
     bytes.addAll(generator.reset());
     bytes.addAll(
       generator.text(
-        slip.storeName,
+        _fit(slip.storeName, lineChars),
         styles: const PosStyles(
           align: PosAlign.center,
           bold: true,
           height: PosTextSize.size2,
-          width: PosTextSize.size2,
+          // Keep normal width so the line matches 58/80 mm paper.
+          width: PosTextSize.size1,
         ),
       ),
     );
@@ -50,7 +57,7 @@ class ThermalReceiptBuilder {
     if (slip.address.trim().isNotEmpty) {
       bytes.addAll(
         generator.text(
-          slip.address.trim(),
+          _fit(slip.address.trim(), lineChars),
           styles: const PosStyles(align: PosAlign.center),
         ),
       );
@@ -66,61 +73,58 @@ class ThermalReceiptBuilder {
     if (meta.isNotEmpty) {
       bytes.addAll(
         generator.text(
-          meta.join('  '),
+          _fit(meta.join('  '), lineChars),
           styles: const PosStyles(align: PosAlign.center, bold: true),
         ),
       );
     }
 
-    bytes.addAll(generator.hr(ch: '.'));
+    bytes.addAll(generator.hr(ch: '-'));
     bytes.addAll(
       generator.row(<PosColumn>[
         PosColumn(
           text: 'Item',
-          width: 8,
+          width: itemCols,
           styles: const PosStyles(bold: true),
         ),
         PosColumn(
           text: 'Total',
-          width: 4,
+          width: amountCols,
           styles: const PosStyles(align: PosAlign.right, bold: true),
         ),
       ]),
     );
-    bytes.addAll(generator.hr(ch: '.'));
+    bytes.addAll(generator.hr(ch: '-'));
 
     for (final ThermalSlipLine line in slip.lines) {
+      final String amount = formatReceiptMoney(line.lineTotal);
+      final String itemLabel = '${line.title} (${line.detail})';
+      // Item on its own line(s) so the amount is never clipped.
+      bytes.addAll(generator.text(_fit(itemLabel, lineChars)));
       bytes.addAll(
-        generator.row(<PosColumn>[
-          PosColumn(
-            text: '${line.title} (${line.detail})',
-            width: 8,
-          ),
-          PosColumn(
-            text: _rs(line.lineTotal),
-            width: 4,
-            styles: const PosStyles(align: PosAlign.right, bold: true),
-          ),
-        ]),
+        generator.text(
+          _fit(amount, amountChars.clamp(8, lineChars)),
+          styles: const PosStyles(align: PosAlign.right, bold: true),
+        ),
       );
-      bytes.addAll(generator.hr(ch: '.'));
+      bytes.addAll(generator.hr(ch: '-'));
     }
 
     bytes.addAll(
       generator.row(<PosColumn>[
         PosColumn(
-          text: 'Grand Total',
-          width: 8,
+          text: _fit('Grand Total', itemChars),
+          width: itemCols,
           styles: const PosStyles(bold: true),
         ),
         PosColumn(
-          text: _rs(slip.total),
-          width: 4,
+          text: _fit(formatReceiptMoney(slip.total), amountChars),
+          width: amountCols,
           styles: const PosStyles(align: PosAlign.right, bold: true),
         ),
       ]),
     );
-    bytes.addAll(generator.hr(ch: '.'));
+    bytes.addAll(generator.hr(ch: '-'));
     bytes.addAll(
       generator.text(
         'No Refund No Exchange',

@@ -10,15 +10,7 @@ import '../utils/formatters.dart';
 class CableReceiptPdf {
   CableReceiptPdf._();
 
-  static String _rs(double value) {
-    final String fixed = value.toStringAsFixed(2);
-    final List<String> parts = fixed.split('.');
-    final String whole = parts[0].replaceAllMapped(
-      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
-      (Match m) => '${m[1]},',
-    );
-    return 'Rs $whole.${parts[1]}';
-  }
+  static String _rs(double value) => formatReceiptMoney(value);
 
   static PdfPageFormat formatFor(int paperWidthMm) =>
       paperWidthMm <= 58 ? PdfPageFormat.roll57 : PdfPageFormat.roll80;
@@ -81,23 +73,19 @@ class CableReceiptPdf {
           style: const pw.TextStyle(fontSize: 8),
         ),
         for (final ThermalSlipLine line in slip.lines) ...<pw.Widget>[
-          pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: <pw.Widget>[
-              pw.Expanded(
-                child: pw.Text(
-                  '${line.title} (${line.detail})',
-                  style: const pw.TextStyle(fontSize: 8),
-                ),
+          pw.Text(
+            '${line.title} (${line.detail})',
+            style: const pw.TextStyle(fontSize: 8),
+          ),
+          pw.Align(
+            alignment: pw.Alignment.centerRight,
+            child: pw.Text(
+              _rs(line.lineTotal),
+              style: pw.TextStyle(
+                fontSize: 9,
+                fontWeight: pw.FontWeight.bold,
               ),
-              pw.Text(
-                _rs(line.lineTotal),
-                style: pw.TextStyle(
-                  fontSize: 8,
-                  fontWeight: pw.FontWeight.bold,
-                ),
-              ),
-            ],
+            ),
           ),
           pw.Text(
             '--------------------------------',
@@ -154,7 +142,7 @@ class CableReceiptPdf {
       pdf.addPage(
         pw.Page(
           pageFormat: format,
-          margin: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          margin: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3),
           build: (pw.Context ctx) => _slipBody(slip),
         ),
       );

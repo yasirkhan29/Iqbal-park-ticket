@@ -81,10 +81,19 @@ class _ReportActionBarState extends State<ReportActionBar> {
     if (bridge == null || bridge.busy || !mounted) return;
     bridge.setBusy(true);
     try {
-      final ReportDocument doc = widget.buildDocument().copyWith(
+      ReportDocument doc = widget.buildDocument().copyWith(
         storeSettings:
             context.read<StoreSettingsProvider>().settingsOrFallback,
       );
+
+      // Every export path can carry a user-entered description.
+      if (action != 'generate') {
+        final String? description = await _promptDescription(doc.description);
+        if (!mounted) return;
+        if (description == null) return; // cancelled
+        doc = doc.copyWith(description: description);
+      }
+
       final String? message = switch (action) {
         'generate' => await _generate(doc),
         'print' => await _print(doc),
@@ -102,6 +111,95 @@ class _ReportActionBarState extends State<ReportActionBar> {
       }
     } finally {
       bridge.setBusy(false);
+    }
+  }
+
+  Future<String?> _promptDescription(String initial) async {
+    final TextEditingController ctrl = TextEditingController(text: initial);
+    try {
+      return showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (BuildContext dialogContext) {
+          return Dialog(
+            backgroundColor: Colors.transparent,
+            child: GlassPane(
+              padding: const EdgeInsets.all(18),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Text(
+                      'Report Description',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppUi.ink(dialogContext),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Optional description added by user — shown on the report.',
+                      style: TextStyle(color: AppUi.muted(dialogContext)),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: ctrl,
+                      autofocus: true,
+                      maxLines: 3,
+                      style: TextStyle(color: AppUi.ink(dialogContext)),
+                      decoration: InputDecoration(
+                        labelText: 'Description',
+                        labelStyle:
+                            TextStyle(color: AppUi.muted(dialogContext)),
+                        filled: true,
+                        fillColor: AppUi.fill(dialogContext),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide:
+                              BorderSide(color: AppUi.border(dialogContext)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(
+                            color: AppUi.accent,
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: TextButton(
+                            onPressed: () =>
+                                Navigator.of(dialogContext).pop(),
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () => Navigator.of(dialogContext)
+                                .pop(ctrl.text.trim()),
+                            child: const Text('Continue'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    } finally {
+      // Delay dispose until after dialog closes.
+      Future<void>.delayed(const Duration(milliseconds: 100), ctrl.dispose);
     }
   }
 
@@ -146,6 +244,7 @@ class _ReportActionBarState extends State<ReportActionBar> {
     final ReportDocument customized = doc.copyWith(
       title: form.title,
       subtitle: form.periodLabel,
+      description: form.notes,
     );
 
     widget.controller.addReport(

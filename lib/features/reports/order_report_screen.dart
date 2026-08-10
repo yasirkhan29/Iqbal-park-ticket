@@ -32,10 +32,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
   @override
   void initState() {
     super.initState();
-    _filters = ReportFilterState(
-      from: DateTime.now().subtract(const Duration(days: 7)),
-      to: DateTime.now(),
-    );
+    _filters = ReportFilterState.today();
   }
 
   List<OrderRecord> get _orders {
@@ -79,13 +76,29 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
         orders.fold<double>(0, (double a, OrderRecord o) => a + o.total);
     final int tickets =
         orders.fold<int>(0, (int a, OrderRecord o) => a + o.netUnitCount);
+    final List<OrderRecord> onlineOrders =
+        orders.where((OrderRecord o) => !o.isOfflineSale).toList();
+    final List<OrderRecord> offlineOrders =
+        orders.where((OrderRecord o) => o.isOfflineSale).toList();
+    final double onlineTotal = onlineOrders.fold<double>(
+      0,
+      (double a, OrderRecord o) => a + o.total,
+    );
+    final double offlineTotal = offlineOrders.fold<double>(
+      0,
+      (double a, OrderRecord o) => a + o.total,
+    );
 
     return ReportPageBody(
       children: <Widget>[
         const ReportPageHeader(
           title: 'Order Report',
-          subtitle: '',
+          subtitle: 'Sale report with Online vs Offline split',
           icon: Icons.receipt_long_outlined,
+        ),
+        ReportDateRangeBar(
+          filters: _filters,
+          onChanged: (ReportFilterState s) => setState(() => _filters = s),
         ),
         if (showFilters)
           ReportFilterBar(
@@ -104,12 +117,18 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
               label: 'Orders',
               value: '${orders.length}',
               icon: Icons.shopping_bag_outlined,
+              accent: const Color(0xFFAF7CFF),
+            ),
+            ReportStatItem(
+              label: 'Online Sales',
+              value: 'PKR ${onlineTotal.toStringAsFixed(0)}',
+              icon: Icons.cloud_done_outlined,
               accent: const Color(0xFF5CD6FF),
             ),
             ReportStatItem(
-              label: 'Tickets',
-              value: '$tickets',
-              icon: Icons.confirmation_number_outlined,
+              label: 'Offline Sales',
+              value: 'PKR ${offlineTotal.toStringAsFixed(0)}',
+              icon: Icons.cloud_off_outlined,
               accent: const Color(0xFFFFB155),
             ),
             ReportStatItem(
@@ -137,7 +156,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                 title: 'Orders',
                 subtitle: orders.isEmpty
                     ? 'No matching records'
-                    : '${orders.length} records in selected range',
+                    : '${orders.length} records · Online ${onlineOrders.length} · Offline ${offlineOrders.length}',
               ),
               const SizedBox(height: 12),
               if (orders.isEmpty)
@@ -148,8 +167,9 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                 const Row(
                   children: <Widget>[
                     ReportTh('Order', flex: 2),
+                    ReportTh('Mode', flex: 1),
                     ReportTh('Date / Time', flex: 3),
-                    ReportTh('User', flex: 3),
+                    ReportTh('User', flex: 2),
                     ReportTh('Payment', flex: 2),
                     ReportTh('Tickets', flex: 1),
                     ReportTh('Total', end: true, flex: 2),
@@ -166,6 +186,9 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
   }
 
   Widget _row(OrderRecord o) {
+    final Color? modeColor = o.isOfflineSale
+        ? const Color(0xFFFFB155)
+        : const Color(0xFF5CD6FF);
     return Column(
       children: <Widget>[
         ExpansionTile(
@@ -185,8 +208,19 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                   ),
                 ),
               ),
+              Expanded(
+                flex: 1,
+                child: Text(
+                  o.connectivityLabel,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    color: modeColor,
+                  ),
+                ),
+              ),
               Expanded(flex: 3, child: Text(formatDateTime(o.createdAt))),
-              Expanded(flex: 3, child: Text(o.userName)),
+              Expanded(flex: 2, child: Text(o.userName)),
               Expanded(flex: 2, child: Text(o.paymentMethod.label)),
               Expanded(
                 flex: 1,
@@ -289,21 +323,55 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
         orders.fold<double>(0, (double a, OrderRecord o) => a + o.total);
     final int tickets =
         orders.fold<int>(0, (int a, OrderRecord o) => a + o.netUnitCount);
+    final List<OrderRecord> onlineOrders =
+        orders.where((OrderRecord o) => !o.isOfflineSale).toList();
+    final List<OrderRecord> offlineOrders =
+        orders.where((OrderRecord o) => o.isOfflineSale).toList();
+    final double onlineTotal = onlineOrders.fold<double>(
+      0,
+      (double a, OrderRecord o) => a + o.total,
+    );
+    final double offlineTotal = offlineOrders.fold<double>(
+      0,
+      (double a, OrderRecord o) => a + o.total,
+    );
 
     return ReportDocument(
       title: 'Order Report',
-      subtitle:
-          '${formatShortDate(_filters.from)} – ${formatShortDate(_filters.to)}',
+      subtitle: _filters.periodLabel,
       stats: <ReportStat>[
         ReportStat('Orders', '${orders.length}'),
         ReportStat('Tickets', '$tickets'),
         ReportStat('Total', 'PKR ${total.toStringAsFixed(0)}'),
+        ReportStat('Online Sales', 'PKR ${onlineTotal.toStringAsFixed(0)}'),
+        ReportStat('Offline Sales', 'PKR ${offlineTotal.toStringAsFixed(0)}'),
+        ReportStat(
+          'Online − Offline',
+          'PKR ${(onlineTotal - offlineTotal).toStringAsFixed(0)}',
+        ),
       ],
       sections: <ReportTableSection>[
+        ReportTableSection(
+          title: 'Online vs Offline',
+          headers: const <String>['Mode', 'Orders', 'Total (PKR)'],
+          rows: <List<String>>[
+            <String>[
+              'Online',
+              '${onlineOrders.length}',
+              onlineTotal.toStringAsFixed(0),
+            ],
+            <String>[
+              'Offline',
+              '${offlineOrders.length}',
+              offlineTotal.toStringAsFixed(0),
+            ],
+          ],
+        ),
         ReportTableSection(
           title: 'Orders',
           headers: const <String>[
             'Order',
+            'Mode',
             'Date / Time',
             'User',
             'Payment',
@@ -314,6 +382,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
               .map(
                 (OrderRecord o) => <String>[
                   o.orderId,
+                  o.connectivityLabel,
                   formatDateTime(o.createdAt),
                   o.userName,
                   o.paymentMethod.label,

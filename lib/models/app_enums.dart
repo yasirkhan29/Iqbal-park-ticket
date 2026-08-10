@@ -22,7 +22,10 @@ enum AppSection {
   orderReport,
   summaryReport,
   closingReport,
+  trialBalance,
+  profitLoss,
   ticketReturn,
+  backup,
   settings,
 }
 
@@ -69,7 +72,10 @@ extension AppSectionX on AppSection {
         AppSection.orderReport => 'Order Report',
         AppSection.summaryReport => 'Summary Report',
         AppSection.closingReport => 'Closing Report',
+        AppSection.trialBalance => 'Trial Balance',
+        AppSection.profitLoss => 'Profit & Loss',
         AppSection.ticketReturn => 'Ticket Return',
+        AppSection.backup => 'Backup',
         AppSection.parkTickets => 'Park Tickets',
         AppSection.rides => 'Rides',
         AppSection.booking => 'Booking',
@@ -91,7 +97,10 @@ extension AppSectionX on AppSection {
         AppSection.orderReport => Icons.receipt_long_outlined,
         AppSection.summaryReport => Icons.pie_chart_outline,
         AppSection.closingReport => Icons.savings_outlined,
+        AppSection.trialBalance => Icons.account_balance_outlined,
+        AppSection.profitLoss => Icons.trending_up,
         AppSection.ticketReturn => Icons.undo_outlined,
+        AppSection.backup => Icons.backup_outlined,
         AppSection.parkTickets => Icons.local_activity_outlined,
         AppSection.rides => Icons.terrain_outlined,
         AppSection.booking => Icons.confirmation_number_outlined,
@@ -133,8 +142,19 @@ extension AppSectionX on AppSection {
         AppSection.orderReport => const <String>['order_report'],
         AppSection.summaryReport => const <String>['summary_report'],
         AppSection.closingReport => const <String>['closing_report'],
+        AppSection.trialBalance => const <String>[
+            'trial_balance',
+            'summary_report',
+            'reports',
+          ],
+        AppSection.profitLoss => const <String>[
+            'profit_loss',
+            'summary_report',
+            'reports',
+          ],
         // Same gate as Order Report.
         AppSection.ticketReturn => const <String>['order_report'],
+        AppSection.backup => const <String>['backup', 'settings'],
         AppSection.booking => const <String>['offline_booking', 'booking'],
         // Legacy / hidden sections — no menu permission needed.
         _ => const <String>[],

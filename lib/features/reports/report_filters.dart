@@ -9,11 +9,15 @@ import '../../models/item.dart';
 import '../../models/staff_user.dart';
 import 'report_layout.dart';
 
+/// Quick date presets for reports (screen + print / PDF / share).
+enum ReportDateRangePreset { today, full, custom }
+
 /// Bundle of filter values shared by the Order Report and Summary Report.
 class ReportFilterState {
   ReportFilterState({
     required this.from,
     required this.to,
+    this.preset = ReportDateRangePreset.custom,
     this.branchId,
     this.userId,
     this.categoryId,
@@ -23,21 +27,141 @@ class ReportFilterState {
 
   DateTime from;
   DateTime to;
+  ReportDateRangePreset preset;
   String? branchId;
   String? userId;
   String? categoryId;
   String? itemId;
   String? paymentLabel;
 
+  static DateTime get fullFrom => DateTime(2020, 1, 1);
+
+  static DateTime todayStart([DateTime? now]) {
+    final DateTime n = now ?? DateTime.now();
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  /// Last 7 days (custom) — previous default for filtered reports.
+  factory ReportFilterState.last7Days() {
+    final DateTime now = DateTime.now();
+    return ReportFilterState(
+      from: now.subtract(const Duration(days: 7)),
+      to: now,
+      preset: ReportDateRangePreset.custom,
+    );
+  }
+
+  factory ReportFilterState.today() {
+    final DateTime start = todayStart();
+    return ReportFilterState(
+      from: start,
+      to: start,
+      preset: ReportDateRangePreset.today,
+    );
+  }
+
+  factory ReportFilterState.full() {
+    final DateTime now = DateTime.now();
+    return ReportFilterState(
+      from: fullFrom,
+      to: now,
+      preset: ReportDateRangePreset.full,
+    );
+  }
+
+  void applyPreset(ReportDateRangePreset next) {
+    final DateTime now = DateTime.now();
+    preset = next;
+    switch (next) {
+      case ReportDateRangePreset.today:
+        from = todayStart(now);
+        to = todayStart(now);
+      case ReportDateRangePreset.full:
+        from = fullFrom;
+        to = now;
+      case ReportDateRangePreset.custom:
+        break;
+    }
+  }
+
+  String get periodLabel => switch (preset) {
+        ReportDateRangePreset.today => 'Today (${formatShortDate(from)})',
+        ReportDateRangePreset.full => 'Full report',
+        ReportDateRangePreset.custom =>
+          '${formatShortDate(from)} - ${formatShortDate(to)}',
+      };
+
   ReportFilterState copy() => ReportFilterState(
         from: from,
         to: to,
+        preset: preset,
         branchId: branchId,
         userId: userId,
         categoryId: categoryId,
         itemId: itemId,
         paymentLabel: paymentLabel,
       );
+}
+
+/// Always-visible Today / Full chips — drives screen data and exports.
+class ReportDateRangeBar extends StatelessWidget {
+  const ReportDateRangeBar({
+    super.key,
+    required this.filters,
+    required this.onChanged,
+  });
+
+  final ReportFilterState filters;
+  final ValueChanged<ReportFilterState> onChanged;
+
+  void _select(ReportDateRangePreset preset) {
+    final ReportFilterState next = filters.copy();
+    next.applyPreset(preset);
+    onChanged(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ReportCard(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: <Widget>[
+          Text(
+            'Report range:',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: AppUi.ink(context),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                ChoiceChip(
+                  label: const Text('Today'),
+                  selected: filters.preset == ReportDateRangePreset.today,
+                  onSelected: (_) => _select(ReportDateRangePreset.today),
+                ),
+                ChoiceChip(
+                  label: const Text('Full Report'),
+                  selected: filters.preset == ReportDateRangePreset.full,
+                  onSelected: (_) => _select(ReportDateRangePreset.full),
+                ),
+                if (filters.preset == ReportDateRangePreset.custom)
+                  ChoiceChip(
+                    label: Text(filters.periodLabel),
+                    selected: true,
+                    onSelected: (_) {},
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Professional labeled filter grid used by report screens.
@@ -76,6 +200,7 @@ class ReportFilterBar extends StatelessWidget {
       } else {
         next.to = picked;
       }
+      next.preset = ReportDateRangePreset.custom;
       onChanged(next);
     }
   }
@@ -95,7 +220,33 @@ class ReportFilterBar extends StatelessWidget {
         children: <Widget>[
           const ReportSectionTitle(
             title: 'Filters',
-            subtitle: 'Narrow results by date, branch, user, category and payment.',
+            subtitle:
+                'Use Today or Full Report, or set a custom From / To date.',
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              ChoiceChip(
+                label: const Text('Today'),
+                selected: filters.preset == ReportDateRangePreset.today,
+                onSelected: (_) {
+                  final ReportFilterState next = filters.copy();
+                  next.applyPreset(ReportDateRangePreset.today);
+                  onChanged(next);
+                },
+              ),
+              ChoiceChip(
+                label: const Text('Full Report'),
+                selected: filters.preset == ReportDateRangePreset.full,
+                onSelected: (_) {
+                  final ReportFilterState next = filters.copy();
+                  next.applyPreset(ReportDateRangePreset.full);
+                  onChanged(next);
+                },
+              ),
+            ],
           ),
           const SizedBox(height: 14),
           LayoutBuilder(
@@ -200,15 +351,7 @@ class ReportFilterBar extends StatelessWidget {
                     compact: true,
                     tone: GlassButtonTone.secondary,
                     onPressed: () {
-                      _update((ReportFilterState s) {
-                        s.from = DateTime.now().subtract(const Duration(days: 7));
-                        s.to = DateTime.now();
-                        s.branchId = null;
-                        s.userId = null;
-                        s.categoryId = null;
-                        s.itemId = null;
-                        s.paymentLabel = null;
-                      });
+                      onChanged(ReportFilterState.last7Days());
                     },
                   ),
                 ),
@@ -272,8 +415,6 @@ class ReportFilterBar extends StatelessWidget {
   }) {
     return Builder(
       builder: (BuildContext context) {
-        // Avoid DropdownButton assert when selected value is missing
-        // (e.g. API user id not present in the seed/local users list).
         final bool hasValue = entries.any(
           (MapEntry<T, String> e) => e.key == value,
         );

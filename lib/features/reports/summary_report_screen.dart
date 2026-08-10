@@ -30,10 +30,7 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
   @override
   void initState() {
     super.initState();
-    _filters = ReportFilterState(
-      from: DateTime.now().subtract(const Duration(days: 7)),
-      to: DateTime.now(),
-    );
+    _filters = ReportFilterState.today();
   }
 
   List<OrderRecord> get _orders {
@@ -218,14 +215,30 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
         orders.fold<double>(0, (double a, OrderRecord o) => a + o.total);
     final int grandTickets =
         orders.fold<int>(0, (int a, OrderRecord o) => a + o.netUnitCount);
+    final List<OrderRecord> onlineOrders =
+        orders.where((OrderRecord o) => !o.isOfflineSale).toList();
+    final List<OrderRecord> offlineOrders =
+        orders.where((OrderRecord o) => o.isOfflineSale).toList();
+    final double onlineTotal = onlineOrders.fold<double>(
+      0,
+      (double a, OrderRecord o) => a + o.total,
+    );
+    final double offlineTotal = offlineOrders.fold<double>(
+      0,
+      (double a, OrderRecord o) => a + o.total,
+    );
 
     return ReportPageBody(
       children: <Widget>[
         const ReportPageHeader(
           title: 'Summary Report',
           subtitle:
-              'Your sales only — Cash receipt summary, plus totals by item, category and payment method.',
+              'Online vs Offline sales, Cash receipt summary, plus totals by item, category and payment.',
           icon: Icons.pie_chart_outline,
+        ),
+        ReportDateRangeBar(
+          filters: _filters,
+          onChanged: (ReportFilterState s) => setState(() => _filters = s),
         ),
         if (showFilters)
           ReportFilterBar(
@@ -276,16 +289,22 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
               accent: const Color(0xFF2ED47A),
             ),
             ReportStatItem(
-              label: 'Tickets Sold',
-              value: '$grandTickets',
-              icon: Icons.confirmation_number_outlined,
+              label: 'Online Sales',
+              value: 'PKR ${onlineTotal.toStringAsFixed(0)}',
+              icon: Icons.cloud_done_outlined,
+              accent: const Color(0xFF5CD6FF),
+            ),
+            ReportStatItem(
+              label: 'Offline Sales',
+              value: 'PKR ${offlineTotal.toStringAsFixed(0)}',
+              icon: Icons.cloud_off_outlined,
               accent: const Color(0xFFFFB155),
             ),
             ReportStatItem(
               label: 'Orders',
               value: '${orders.length}',
               icon: Icons.receipt_long_outlined,
-              accent: const Color(0xFF5CD6FF),
+              accent: const Color(0xFFAF7CFF),
             ),
           ],
         ),
@@ -296,6 +315,14 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
           totalAmount: grandTotal,
           totalTickets: grandTickets,
           supportsFilters: true,
+        ),
+        _connectivitySummary(
+          context,
+          onlineOrders: onlineOrders,
+          offlineOrders: offlineOrders,
+          onlineTotal: onlineTotal,
+          offlineTotal: offlineTotal,
+          grandTotal: grandTotal,
         ),
         _cashReceiptSummary(
           context,
@@ -309,6 +336,99 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
         _summaryTable(context, 'By Category', catList, grandTotal),
         _summaryTable(context, 'By Payment Method', payList, grandTotal),
       ],
+    );
+  }
+
+  /// Online vs Offline sales split for the filtered period.
+  Widget _connectivitySummary(
+    BuildContext context, {
+    required List<OrderRecord> onlineOrders,
+    required List<OrderRecord> offlineOrders,
+    required double onlineTotal,
+    required double offlineTotal,
+    required double grandTotal,
+  }) {
+    final double onlineShare =
+        grandTotal == 0 ? 0 : onlineTotal / grandTotal * 100;
+    final double offlineShare =
+        grandTotal == 0 ? 0 : offlineTotal / grandTotal * 100;
+    final int onlineTickets = onlineOrders.fold<int>(
+      0,
+      (int a, OrderRecord o) => a + o.netUnitCount,
+    );
+    final int offlineTickets = offlineOrders.fold<int>(
+      0,
+      (int a, OrderRecord o) => a + o.netUnitCount,
+    );
+
+    return ReportCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const ReportSectionTitle(
+            title: 'Online vs Offline Sales',
+            subtitle:
+                'Online = saved to server · Offline = Hive / queued when LAN was down',
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: <Widget>[
+              _cashStatChip(
+                context,
+                'Online Total',
+                'PKR ${onlineTotal.toStringAsFixed(0)}',
+                Icons.cloud_done_outlined,
+                const Color(0xFF5CD6FF),
+              ),
+              _cashStatChip(
+                context,
+                'Online Orders',
+                '${onlineOrders.length} · $onlineTickets tix',
+                Icons.receipt_long_outlined,
+                const Color(0xFF5CD6FF),
+              ),
+              _cashStatChip(
+                context,
+                'Online Share',
+                '${onlineShare.toStringAsFixed(1)}%',
+                Icons.pie_chart_outline,
+                const Color(0xFF5CD6FF),
+              ),
+              _cashStatChip(
+                context,
+                'Offline Total',
+                'PKR ${offlineTotal.toStringAsFixed(0)}',
+                Icons.cloud_off_outlined,
+                const Color(0xFFFFB155),
+              ),
+              _cashStatChip(
+                context,
+                'Offline Orders',
+                '${offlineOrders.length} · $offlineTickets tix',
+                Icons.receipt_long_outlined,
+                const Color(0xFFFFB155),
+              ),
+              _cashStatChip(
+                context,
+                'Offline Share',
+                '${offlineShare.toStringAsFixed(1)}%',
+                Icons.pie_chart_outline,
+                const Color(0xFFFFB155),
+              ),
+              _cashStatChip(
+                context,
+                'Difference',
+                'PKR ${(onlineTotal - offlineTotal).toStringAsFixed(0)}',
+                Icons.compare_arrows_outlined,
+                const Color(0xFF2ED47A),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -637,19 +757,66 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
     final double cashTotal =
         cashOrders.fold<double>(0, (double a, OrderRecord o) => a + o.total);
     final List<_Aggregate> cashItems = _aggregateItems(cashOrders);
+    final List<OrderRecord> onlineOrders =
+        orders.where((OrderRecord o) => !o.isOfflineSale).toList();
+    final List<OrderRecord> offlineOrders =
+        orders.where((OrderRecord o) => o.isOfflineSale).toList();
+    final double onlineTotal = onlineOrders.fold<double>(
+      0,
+      (double a, OrderRecord o) => a + o.total,
+    );
+    final double offlineTotal = offlineOrders.fold<double>(
+      0,
+      (double a, OrderRecord o) => a + o.total,
+    );
 
     return ReportDocument(
       title: 'Summary Report',
-      subtitle:
-          '${formatShortDate(_filters.from)} - ${formatShortDate(_filters.to)}',
+      subtitle: _filters.periodLabel,
       stats: <ReportStat>[
         ReportStat('Total Sales', 'PKR ${grandTotal.toStringAsFixed(0)}'),
+        ReportStat('Online Sales', 'PKR ${onlineTotal.toStringAsFixed(0)}'),
+        ReportStat('Offline Sales', 'PKR ${offlineTotal.toStringAsFixed(0)}'),
+        ReportStat(
+          'Online − Offline',
+          'PKR ${(onlineTotal - offlineTotal).toStringAsFixed(0)}',
+        ),
         ReportStat('Tickets Sold', '$grandTickets'),
         ReportStat('Orders', '${orders.length}'),
         ReportStat('Cash Total', 'PKR ${cashTotal.toStringAsFixed(0)}'),
         ReportStat('Cash Orders', '${cashOrders.length}'),
       ],
       sections: <ReportTableSection>[
+        ReportTableSection(
+          title: 'Online vs Offline Sales',
+          headers: const <String>[
+            'Mode',
+            'Orders',
+            'Tickets',
+            'Total (PKR)',
+            'Share %',
+          ],
+          rows: <List<String>>[
+            <String>[
+              'Online',
+              '${onlineOrders.length}',
+              '${onlineOrders.fold<int>(0, (int a, OrderRecord o) => a + o.netUnitCount)}',
+              onlineTotal.toStringAsFixed(0),
+              grandTotal == 0
+                  ? '0'
+                  : (onlineTotal / grandTotal * 100).toStringAsFixed(1),
+            ],
+            <String>[
+              'Offline',
+              '${offlineOrders.length}',
+              '${offlineOrders.fold<int>(0, (int a, OrderRecord o) => a + o.netUnitCount)}',
+              offlineTotal.toStringAsFixed(0),
+              grandTotal == 0
+                  ? '0'
+                  : (offlineTotal / grandTotal * 100).toStringAsFixed(1),
+            ],
+          ],
+        ),
         ReportTableSection(
           title: 'Cash Receipt Summary — Items',
           headers: const <String>[
@@ -681,6 +848,7 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
           headers: const <String>[
             'Receipt',
             'Type',
+            'Mode',
             'Date',
             'Tickets',
             'Amount (PKR)',
@@ -692,6 +860,7 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
                 (o.isReturnOrder || o.total < 0 || o.hasReturnLines)
                     ? 'Return'
                     : 'Sale',
+                o.connectivityLabel,
                 formatDateTimeCompact(o.createdAt),
                 '${o.netUnitCount}',
                 o.total.toStringAsFixed(0),

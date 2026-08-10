@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/app_enums.dart';
@@ -451,6 +452,8 @@ class GlassTextField extends StatelessWidget {
     required this.icon,
     this.obscureText = false,
     this.onChanged,
+    this.keyboardType,
+    this.inputFormatters,
   });
 
   final TextEditingController controller;
@@ -458,6 +461,8 @@ class GlassTextField extends StatelessWidget {
   final IconData icon;
   final bool obscureText;
   final ValueChanged<String>? onChanged;
+  final TextInputType? keyboardType;
+  final List<TextInputFormatter>? inputFormatters;
 
   @override
   Widget build(BuildContext context) {
@@ -465,6 +470,8 @@ class GlassTextField extends StatelessWidget {
       controller: controller,
       obscureText: obscureText,
       onChanged: onChanged,
+      keyboardType: keyboardType,
+      inputFormatters: inputFormatters,
       style: TextStyle(color: AppUi.ink(context)),
       decoration: InputDecoration(
         labelText: label,

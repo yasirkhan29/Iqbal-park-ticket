@@ -37,6 +37,7 @@ class ReportDocument {
   ReportDocument({
     required this.title,
     required this.subtitle,
+    this.description = '',
     this.stats = const <ReportStat>[],
     this.sections = const <ReportTableSection>[],
     this.storeSettings,
@@ -45,6 +46,9 @@ class ReportDocument {
 
   final String title;
   final String subtitle;
+
+  /// Free-form description added by the user (shown on PDF / Excel).
+  final String description;
   final List<ReportStat> stats;
   final List<ReportTableSection> sections;
   final StoreSettings? storeSettings;
@@ -53,6 +57,7 @@ class ReportDocument {
   ReportDocument copyWith({
     String? title,
     String? subtitle,
+    String? description,
     List<ReportStat>? stats,
     List<ReportTableSection>? sections,
     StoreSettings? storeSettings,
@@ -60,6 +65,7 @@ class ReportDocument {
     return ReportDocument(
       title: title ?? this.title,
       subtitle: subtitle ?? this.subtitle,
+      description: description ?? this.description,
       stats: stats ?? this.stats,
       sections: sections ?? this.sections,
       storeSettings: storeSettings ?? this.storeSettings,
@@ -168,6 +174,16 @@ class ReportExportService {
             pw.Text(doc.subtitle,
                 style: const pw.TextStyle(
                     fontSize: 11, color: PdfColors.grey700)),
+            if (doc.description.trim().isNotEmpty) ...<pw.Widget>[
+              pw.SizedBox(height: 4),
+              pw.Text(
+                'Description: ${doc.description.trim()}',
+                style: const pw.TextStyle(
+                  fontSize: 10,
+                  color: PdfColors.grey800,
+                ),
+              ),
+            ],
             pw.Text(
               'Generated: ${_formatDateTime(doc.generatedAt)}',
               style:
@@ -270,6 +286,12 @@ class ReportExportService {
     }
     overview.appendRow(<xls.CellValue?>[xls.TextCellValue(doc.title)]);
     overview.appendRow(<xls.CellValue?>[xls.TextCellValue(doc.subtitle)]);
+    if (doc.description.trim().isNotEmpty) {
+      overview.appendRow(<xls.CellValue?>[
+        xls.TextCellValue('Description'),
+        xls.TextCellValue(doc.description.trim()),
+      ]);
+    }
     overview.appendRow(<xls.CellValue?>[
       xls.TextCellValue('Generated: ${_formatDateTime(doc.generatedAt)}')
     ]);

@@ -30,6 +30,7 @@ abstract final class EntitySerializers {
       'paymentMethod': order.paymentMethod.name,
       'total': order.total,
       'source': order.source.name,
+      'savedOffline': order.savedOffline,
       if (order.refOrderId != null && order.refOrderId!.isNotEmpty)
         'refOrderId': order.refOrderId,
       'syncStatus': 'pending',
@@ -81,6 +82,11 @@ abstract final class EntitySerializers {
           .toList(),
       total: double.tryParse((json['total'] ?? '0').toString()) ?? 0,
       source: OrderSourceX.fromName(json['source']?.toString()),
+      savedOffline: () {
+        if (json['savedOffline'] == true) return true;
+        final String id = (json['orderId'] ?? '').toString().toUpperCase();
+        return id.startsWith('OFF-');
+      }(),
       refOrderId: () {
         final String raw = (json['refOrderId'] ?? '').toString().trim();
         return raw.isEmpty ? null : raw;
@@ -233,7 +239,8 @@ abstract final class EntitySerializers {
             },
           )
           .toList(),
-      'otherAmounts': session.otherAmounts,
+      'otherAmounts':
+          session.otherAmounts.map((OtherAmount o) => o.toJson()).toList(),
     };
   }
 
@@ -260,11 +267,8 @@ abstract final class EntitySerializers {
           .toList(),
       otherAmounts:
           ((json['otherAmounts'] as List<dynamic>?) ?? const <dynamic>[])
-              .map(
-                (dynamic v) =>
-                    double.tryParse(v?.toString() ?? '0') ?? 0.0,
-              )
-              .where((double v) => v > 0)
+              .map(OtherAmount.tryParse)
+              .whereType<OtherAmount>()
               .toList(),
     );
   }

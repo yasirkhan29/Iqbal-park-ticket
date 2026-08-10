@@ -40,6 +40,7 @@ class OrderRecord {
     this.branchName = '',
     this.source = OrderSource.unknown,
     this.refOrderId,
+    this.savedOffline = false,
   });
 
   final String orderId;
@@ -56,6 +57,16 @@ class OrderRecord {
 
   /// Original sale order id when this record is a return.
   final String? refOrderId;
+
+  /// True when the order was queued offline (Hive outbox) at save time.
+  /// Kept after later sync so sale reports can split Online vs Offline.
+  final bool savedOffline;
+
+  /// Offline sale for reports: explicit flag, or still pending `OFF-` id.
+  bool get isOfflineSale =>
+      savedOffline || orderId.toUpperCase().startsWith('OFF-');
+
+  String get connectivityLabel => isOfflineSale ? 'Offline' : 'Online';
 
   int get ticketCount => tickets.length;
 
@@ -87,6 +98,7 @@ class OrderRecord {
     OrderSource? source,
     String? refOrderId,
     bool clearRefOrderId = false,
+    bool? savedOffline,
   }) {
     return OrderRecord(
       orderId: orderId,
@@ -101,6 +113,7 @@ class OrderRecord {
       total: total ?? this.total,
       source: source ?? this.source,
       refOrderId: clearRefOrderId ? null : (refOrderId ?? this.refOrderId),
+      savedOffline: savedOffline ?? this.savedOffline,
     );
   }
 }

@@ -39,6 +39,8 @@ class _OrderScreenState extends State<OrderScreen> {
   final Map<String, _SelectedFoodLine> _selected =
       <String, _SelectedFoodLine>{};
   final TextEditingController _search = TextEditingController();
+  final TextEditingController _discountController = TextEditingController();
+  final TextEditingController _cashReceivedController = TextEditingController();
   String _searchQuery = '';
   String? _categoryFilter;
   String? _lastSavedSummary;
@@ -63,6 +65,8 @@ class _OrderScreenState extends State<OrderScreen> {
   @override
   void dispose() {
     _search.dispose();
+    _discountController.dispose();
+    _cashReceivedController.dispose();
     super.dispose();
   }
 
@@ -81,7 +85,8 @@ class _OrderScreenState extends State<OrderScreen> {
 
   int _qty(String itemId) => _selected[itemId]?.quantity ?? 0;
 
-  double get _total {
+  /// Cart subtotal before discount.
+  double get _subtotal {
     return _selected.values.fold<double>(
       0,
       (double sum, _SelectedFoodLine line) =>
@@ -89,11 +94,36 @@ class _OrderScreenState extends State<OrderScreen> {
     );
   }
 
+  double get _discount {
+    final double raw =
+        double.tryParse(_discountController.text.trim()) ?? 0;
+    if (raw <= 0 || _subtotal <= 0) return 0;
+    return raw.clamp(0, _subtotal);
+  }
+
+  /// Amount due after discount.
+  double get _total => (_subtotal - _discount).clamp(0, double.infinity);
+
+  double get _cashReceived {
+    return double.tryParse(_cashReceivedController.text.trim()) ?? 0;
+  }
+
+  double get _change {
+    if (_cashReceived <= 0 || _total <= 0) return 0;
+    final double diff = _cashReceived - _total;
+    return diff > 0 ? diff : 0;
+  }
+
   int get _itemCount {
     return _selected.values.fold<int>(
       0,
       (int sum, _SelectedFoodLine line) => sum + line.quantity,
     );
+  }
+
+  void _clearPaymentFields() {
+    _discountController.clear();
+    _cashReceivedController.clear();
   }
 
   void _toggleItem(FoodMenuItem item) {
@@ -141,14 +171,6 @@ class _OrderScreenState extends State<OrderScreen> {
     _setQuantity(item, currentQty - 1);
   }
 
-  void _setVariant(FoodMenuItem item, FoodVariant variant) {
-    final _SelectedFoodLine? current = _selected[item.id];
-    if (current == null) return;
-    setState(() {
-      _selected[item.id] = current.copyWith(variant: variant);
-    });
-  }
-
   Future<void> _saveOrder(FoodOrderProvider provider) async {
     if (_selected.isEmpty || provider.isSaving || _printQueueBusy) return;
 
@@ -169,6 +191,25 @@ class _OrderScreenState extends State<OrderScreen> {
     final bool isReturn = cartLines.every(
       (_SelectedFoodLine l) => l.quantity < 0,
     );
+    final bool hasReturnLine = isReturn ||
+        cartLines.any((_SelectedFoodLine l) => l.quantity < 0);
+
+    // Cash tender only applies to normal (non-return) sales.
+    final double discount = hasReturnLine ? 0 : _discount;
+    final double payable =
+        hasReturnLine ? _subtotal : (_subtotal - discount).clamp(0, double.infinity);
+    final double cashReceived = hasReturnLine ? 0 : _cashReceived;
+    if (!hasReturnLine && cashReceived > 0 && cashReceived < payable) {
+      showGlassSnackBar(
+        context,
+        'Cash received is less than total (PKR ${payable.toStringAsFixed(0)}).',
+        error: true,
+      );
+      return;
+    }
+    final double paidAmount =
+        (!hasReturnLine && cashReceived > 0) ? cashReceived : payable;
+
     final String margeId = now.microsecondsSinceEpoch.toString();
     final Map<String, dynamic> payload = <String, dynamic>{
       'orders': <Map<String, dynamic>>[
@@ -177,11 +218,10 @@ class _OrderScreenState extends State<OrderScreen> {
           'order_time': _formatTime(now),
           'marge_order_id': margeId,
           'user_by': userId,
-          'total_amount': _total,
-          'paid_amount': _total,
-          'is_return': isReturn || cartLines.any(
-                (_SelectedFoodLine l) => l.quantity < 0,
-              ),
+          'total_amount': payable,
+          'paid_amount': paidAmount,
+          'discount': discount,
+          'is_return': hasReturnLine,
           'sub': cartLines
               .map(
                 (_SelectedFoodLine line) => <String, dynamic>{
@@ -205,6 +245,8 @@ class _OrderScreenState extends State<OrderScreen> {
         createdAt: now,
         offlineId: margeId,
         lines: cartLines,
+        totalOverride: payable,
+        savedOffline: false,
       );
       await widget.controller.addPlacedOrderAndWait(localOrder);
 
@@ -213,17 +255,27 @@ class _OrderScreenState extends State<OrderScreen> {
 
       final RemoteSavedOrder? first =
           result.remoteOrders.isEmpty ? null : result.remoteOrders.first;
-      if (first != null) {
+      if (result.queuedOffline) {
+        final OrderRecord offlineMarked =
+            localOrder.copyWith(savedOffline: true);
+        await widget.controller.replacePlacedOrder(
+          oldOrderId: localOrder.orderId,
+          order: offlineMarked,
+        );
+        localOrder = offlineMarked;
+      } else if (first != null) {
         // Refresh local id with server invoice when available.
         final OrderRecord synced = _buildLocalOrder(
           savedOrder: first,
           createdAt: now,
           offlineId: result.localOrderId,
           lines: cartLines,
+          totalOverride: payable,
+          savedOffline: false,
         );
         // Replace offline row with server-backed id when different.
         if (synced.orderId != localOrder.orderId) {
-          widget.controller.replacePlacedOrder(
+          await widget.controller.replacePlacedOrder(
             oldOrderId: localOrder.orderId,
             order: synced,
           );
@@ -269,6 +321,7 @@ class _OrderScreenState extends State<OrderScreen> {
       if (!mounted) return;
       setState(() {
         _selected.clear();
+        _clearPaymentFields();
         _printQueueBusy = false;
       });
     } catch (error) {
@@ -326,6 +379,8 @@ class _OrderScreenState extends State<OrderScreen> {
     required DateTime createdAt,
     required List<_SelectedFoodLine> lines,
     String? offlineId,
+    double? totalOverride,
+    bool savedOffline = false,
   }) {
     final String orderId = savedOrder != null
         ? _buildOrderId(savedOrder, createdAt)
@@ -369,6 +424,11 @@ class _OrderScreenState extends State<OrderScreen> {
       }
     }
 
+    final double lineSum = lines.fold<double>(
+      0,
+      (double sum, _SelectedFoodLine line) => sum + line.lineTotal,
+    );
+
     return OrderRecord(
       orderId: orderId,
       branchId: branchId,
@@ -392,10 +452,8 @@ class _OrderScreenState extends State<OrderScreen> {
           )
           .toList(),
       tickets: tickets,
-      total: lines.fold<double>(
-        0,
-        (double sum, _SelectedFoodLine line) => sum + line.lineTotal,
-      ),
+      total: totalOverride ?? lineSum,
+      savedOffline: savedOffline,
     );
   }
 
@@ -721,24 +779,82 @@ class _OrderScreenState extends State<OrderScreen> {
           ),
           const SizedBox(height: 12),
           const Divider(),
-          Row(
-            children: <Widget>[
-              const Expanded(
-                child: Text(
-                  'Total',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          if (_itemCount >= 0) ...<Widget>[
+            GlassTextField(
+              controller: _discountController,
+              label: 'Discount (PKR)',
+              icon: Icons.local_offer_outlined,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: <TextInputFormatter>[
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+              ],
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 10),
+            GlassTextField(
+              controller: _cashReceivedController,
+              label: 'Cash Received',
+              icon: Icons.payments_outlined,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: <TextInputFormatter>[
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+              ],
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 12),
+            if (_discount > 0) ...<Widget>[
+              SummaryRow(label: 'Subtotal', value: _subtotal),
+              SummaryRow(label: 'Discount', value: -_discount),
+            ],
+            Row(
+              children: <Widget>[
+                const Expanded(
+                  child: Text(
+                    'Total',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
                 ),
-              ),
-              Text(
-                'PKR ${_total.toStringAsFixed(0)}',
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                  color: Color(0xFF2ED47A),
+                Text(
+                  'PKR ${_total.toStringAsFixed(0)}',
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF2ED47A),
+                  ),
                 ),
+              ],
+            ),
+            if (_cashReceived > 0) ...<Widget>[
+              const SizedBox(height: 8),
+              SummaryRow(label: 'Cash Received', value: _cashReceived),
+              SummaryRow(
+                label: 'Change',
+                value: _change,
+                emphasize: true,
               ),
             ],
-          ),
+          ] else ...<Widget>[
+            Row(
+              children: <Widget>[
+                const Expanded(
+                  child: Text(
+                    'Total',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                Text(
+                  'PKR ${_subtotal.toStringAsFixed(0)}',
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF2ED47A),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 10),
           GlassButton(
             label: _selected.isEmpty

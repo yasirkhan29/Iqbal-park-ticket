@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../../models/denomination.dart';
 import '../../models/food_menu_item.dart';
 import '../config/api_config.dart';
 
@@ -138,12 +139,25 @@ class FoodOrderApiService {
 
     final List<double> otherArray =
         ((localPayload['otherAmounts'] as List<dynamic>?) ?? const <dynamic>[])
-            .map((dynamic v) => double.tryParse(v?.toString() ?? '0') ?? 0.0)
-            .where((double v) => v > 0)
+            .map(OtherAmount.tryParse)
+            .whereType<OtherAmount>()
+            .map((OtherAmount o) => o.amount)
             .toList();
     for (final double amount in otherArray) {
       closedAmount += amount;
     }
+
+    final List<Map<String, dynamic>> otherDetails =
+        ((localPayload['otherAmounts'] as List<dynamic>?) ?? const <dynamic>[])
+            .map(OtherAmount.tryParse)
+            .whereType<OtherAmount>()
+            .map(
+              (OtherAmount o) => <String, dynamic>{
+                'amount': o.amount,
+                'description': o.description,
+              },
+            )
+            .toList();
 
     // "2026-07-29T14:30:00.000" -> "2026-07-29 14:30:00"
     String timeStr = (localPayload['closedAt'] ?? '').toString();
@@ -160,6 +174,8 @@ class FoodOrderApiService {
           'closed_amount': closedAmount,
           'note_array': noteArray,
           'other_array': otherArray,
+          'other_details': otherDetails,
+          'description': (localPayload['notes'] ?? '').toString(),
         },
       ],
     };

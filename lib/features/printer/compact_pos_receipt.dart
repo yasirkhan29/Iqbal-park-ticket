@@ -20,15 +20,7 @@ class CompactReceiptLine {
       '${unitPrice.toStringAsFixed(2)} x ${quantity.toStringAsFixed(2)}';
 }
 
-String _rs(double value) {
-  final String fixed = value.toStringAsFixed(2);
-  final List<String> parts = fixed.split('.');
-  final String whole = parts[0].replaceAllMapped(
-    RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
-    (Match m) => '${m[1]},',
-  );
-  return 'Rs $whole.${parts[1]}';
-}
+String _rs(double value) => formatReceiptMoney(value);
 
 /// Compact POS receipt:
 /// store → address → Date + Token No → Item/Total → Grand Total → no refund note.
@@ -115,23 +107,19 @@ class CompactPosReceipt extends StatelessWidget {
             ),
             const _FullDotLine(),
             for (final CompactReceiptLine line in lines) ...<Widget>[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      '${line.title} (${line.detail})',
-                      style: const TextStyle(fontSize: 11, height: 1.0),
-                    ),
+              Text(
+                '${line.title} (${line.detail})',
+                style: const TextStyle(fontSize: 11, height: 1.15),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  _rs(line.lineTotal),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    height: 1.15,
                   ),
-                  Text(
-                    _rs(line.lineTotal),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      height: 1.0,
-                    ),
-                  ),
-                ],
+                ),
               ),
               const _FullDotLine(),
             ],

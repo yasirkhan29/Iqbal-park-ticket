@@ -31,10 +31,7 @@ class _TicketReturnReportScreenState extends State<TicketReturnReportScreen> {
   @override
   void initState() {
     super.initState();
-    _filters = ReportFilterState(
-      from: DateTime.now().subtract(const Duration(days: 7)),
-      to: DateTime.now(),
-    );
+    _filters = ReportFilterState.today();
   }
 
   List<_ReturnRow> get _rows {
@@ -102,6 +99,10 @@ class _TicketReturnReportScreenState extends State<TicketReturnReportScreen> {
           subtitle:
               'All returned items from Ticket Booking and Food POS (negative qty).',
           icon: Icons.undo_outlined,
+        ),
+        ReportDateRangeBar(
+          filters: _filters,
+          onChanged: (ReportFilterState s) => setState(() => _filters = s),
         ),
         if (showFilters) ...<Widget>[
           ReportFilterBar(
@@ -204,6 +205,7 @@ class _TicketReturnReportScreenState extends State<TicketReturnReportScreen> {
                     ReportTh('Return', flex: 2),
                     ReportTh('Ref Order', flex: 2),
                     ReportTh('Source', flex: 2),
+                    ReportTh('User', flex: 2),
                     ReportTh('Item', flex: 3),
                     ReportTh('Price', end: true, flex: 1),
                     ReportTh('Qty', end: true, flex: 1),
@@ -252,6 +254,15 @@ class _TicketReturnReportScreenState extends State<TicketReturnReportScreen> {
             ),
           ),
           ReportTd(flex: 2, Text(r.order.source.label)),
+          ReportTd(
+            flex: 2,
+            Text(
+              r.order.userName.isEmpty ? '—' : r.order.userName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
           ReportTd(
             flex: 3,
             Text(
@@ -304,8 +315,7 @@ class _TicketReturnReportScreenState extends State<TicketReturnReportScreen> {
   ) {
     return ReportDocument(
       title: 'Ticket Return',
-      subtitle:
-          '${formatShortDate(_filters.from)} - ${formatShortDate(_filters.to)}',
+      subtitle: _filters.periodLabel,
       stats: <ReportStat>[
         ReportStat('Return Lines', '${rows.length}'),
         ReportStat('Units Returned', '$units'),
@@ -319,11 +329,11 @@ class _TicketReturnReportScreenState extends State<TicketReturnReportScreen> {
             'Return',
             'Ref Order',
             'Source',
+            'User',
             'Item',
             'Price',
             'Qty',
             'Amount (PKR)',
-            'User',
           ],
           rows: rows
               .map(
@@ -332,11 +342,11 @@ class _TicketReturnReportScreenState extends State<TicketReturnReportScreen> {
                   r.order.orderId,
                   r.order.refOrderId ?? '',
                   r.order.source.label,
+                  r.order.userName,
                   r.line.itemName,
                   r.line.unitPrice.toStringAsFixed(0),
                   '${r.line.quantity}',
                   r.line.lineTotal.toStringAsFixed(0),
-                  r.order.userName,
                 ],
               )
               .toList(),

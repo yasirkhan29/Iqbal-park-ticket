@@ -67,7 +67,7 @@ class PrinterConfig {
     this.name = '',
     this.autoCut = true,
     this.printLogo = false,
-    this.paperWidthMm = 80,
+    this.paperWidthMm = 58,
     this.showPrintPopup = true,
   });
 
@@ -138,7 +138,7 @@ class PrinterConfig {
       };
 
   factory PrinterConfig.fromJson(Map<String, dynamic> json) {
-    final int width = (json['paperWidthMm'] as num?)?.toInt() ?? 80;
+    final int width = (json['paperWidthMm'] as num?)?.toInt() ?? 58;
     final String address = (json['address'] ?? json['macAddress'] ?? '')
         .toString();
     // Legacy installs had no outputMode but often had a printer selected.
@@ -155,7 +155,7 @@ class PrinterConfig {
       name: (json['name'] ?? '').toString(),
       autoCut: json['autoCut'] as bool? ?? true,
       printLogo: json['printLogo'] as bool? ?? false,
-      paperWidthMm: width == 58 ? 58 : 80,
+      paperWidthMm: width == 80 ? 80 : 58,
       showPrintPopup: json['showPrintPopup'] as bool? ?? true,
     );
   }

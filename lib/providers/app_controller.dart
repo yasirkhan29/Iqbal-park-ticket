@@ -815,7 +815,7 @@ class AppController extends ChangeNotifier {
   ClosingSession recordClosing({
     required List<DenominationCount> counts,
     required String notes,
-    List<double> otherAmounts = const <double>[],
+    List<OtherAmount> otherAmounts = const <OtherAmount>[],
     bool notify = true,
   }) {
     final DateTime now = DateTime.now();
@@ -825,12 +825,13 @@ class AppController extends ChangeNotifier {
     final String? uid = _currentUser?.id;
     for (final OrderRecord o in _orders) {
       if (uid != null && uid.isNotEmpty && o.userId != uid) continue;
-      if (o.createdAt.isAfter(start) && o.createdAt.isBefore(now)) {
+      // Inclusive shift window so every order in this login counts.
+      if (!o.createdAt.isBefore(start) && !o.createdAt.isAfter(now)) {
         saleAmount += o.total;
       }
     }
     for (final BookingRecord b in _bookings) {
-      if (b.createdAt.isAfter(start) && b.createdAt.isBefore(now)) {
+      if (!b.createdAt.isBefore(start) && !b.createdAt.isAfter(now)) {
         saleAmount += b.finalAmount;
       }
     }
@@ -843,7 +844,7 @@ class AppController extends ChangeNotifier {
       openedAt: start,
       closedAt: now,
       counts: counts,
-      otherAmounts: otherAmounts.where((double a) => a > 0).toList(),
+      otherAmounts: otherAmounts.where((OtherAmount a) => a.amount > 0).toList(),
       notes: notes,
       saleAmount: saleAmount,
     );

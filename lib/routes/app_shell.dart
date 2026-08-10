@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/widgets/lan_sync_badge.dart';
 import '../core/widgets/shared_widgets.dart';
+import '../features/backup/backup_screen.dart';
 import '../features/booking/booking_screen.dart';
 import '../features/branches/branches_screen.dart';
 import '../features/catalog/categories_screen.dart';
@@ -13,10 +14,12 @@ import '../features/order/order_screen.dart';
 import '../features/order/recent_orders_screen.dart';
 import '../features/reports/closing_report_screen.dart';
 import '../features/reports/order_report_screen.dart';
+import '../features/reports/profit_loss_report_screen.dart';
 import '../features/reports/report_shell_bridge.dart';
 import '../features/reports/reports_screen.dart';
 import '../features/reports/summary_report_screen.dart';
 import '../features/reports/ticket_return_report_screen.dart';
+import '../features/reports/trial_balance_report_screen.dart';
 import '../features/rides/ride_management_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/tickets/history_screen.dart';
@@ -88,6 +91,8 @@ class _AppShellState extends State<AppShell> {
         AppSection.orderReport ||
         AppSection.summaryReport ||
         AppSection.closingReport ||
+        AppSection.trialBalance ||
+        AppSection.profitLoss ||
         AppSection.ticketReturn =>
           true,
         _ => false,
@@ -376,8 +381,14 @@ class _AppShellState extends State<AppShell> {
         return SummaryReportScreen(controller: controller);
       case AppSection.closingReport:
         return ClosingReportScreen(controller: controller);
+      case AppSection.trialBalance:
+        return TrialBalanceReportScreen(controller: controller);
+      case AppSection.profitLoss:
+        return ProfitLossReportScreen(controller: controller);
       case AppSection.ticketReturn:
         return TicketReturnReportScreen(controller: controller);
+      case AppSection.backup:
+        return BackupScreen(controller: controller);
       case AppSection.items:
         return ItemsScreen(
           controller: controller,

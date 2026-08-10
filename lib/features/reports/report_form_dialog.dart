@@ -33,6 +33,8 @@ const List<String> kReportTypes = <String>[
   'Order',
   'Summary',
   'Closing',
+  'Trial Balance',
+  'Profit & Loss',
   'Operations',
 ];
 
@@ -333,8 +335,8 @@ class _ReportFormDialogState extends State<_ReportFormDialog> {
                 const SizedBox(height: 12),
                 GlassTextField(
                   controller: _notesController,
-                  label: 'Notes (optional)',
-                  icon: Icons.notes_outlined,
+                  label: 'Description (added by user)',
+                  icon: Icons.description_outlined,
                 ),
                 const SizedBox(height: 20),
                 Row(

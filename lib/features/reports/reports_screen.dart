@@ -8,39 +8,91 @@ import '../../models/order_record.dart';
 import '../../models/report_entry.dart';
 import '../../providers/app_controller.dart';
 import 'report_action_bar.dart';
+import 'report_filters.dart';
 import 'report_layout.dart';
 
 /// Reports screen — saved reports in an Order Report–style table.
-class ReportsScreen extends StatelessWidget {
+class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key, required this.controller});
 
   final AppController controller;
 
   @override
+  State<ReportsScreen> createState() => _ReportsScreenState();
+}
+
+class _ReportsScreenState extends State<ReportsScreen> {
+  late ReportFilterState _filters;
+
+  @override
+  void initState() {
+    super.initState();
+    _filters = ReportFilterState.today();
+  }
+
+  List<OrderRecord> get _ordersInRange {
+    final DateTime from = DateTime(
+      _filters.from.year,
+      _filters.from.month,
+      _filters.from.day,
+    );
+    final DateTime to = DateTime(
+      _filters.to.year,
+      _filters.to.month,
+      _filters.to.day,
+      23,
+      59,
+      59,
+    );
+    return widget.controller.orders.where((OrderRecord o) {
+      return !o.createdAt.isBefore(from) && !o.createdAt.isAfter(to);
+    }).toList();
+  }
+
+  List<ReportEntry> get _reportsInRange {
+    final DateTime from = DateTime(
+      _filters.from.year,
+      _filters.from.month,
+      _filters.from.day,
+    );
+    final DateTime to = DateTime(
+      _filters.to.year,
+      _filters.to.month,
+      _filters.to.day,
+      23,
+      59,
+      59,
+    );
+    return widget.controller.reports.where((ReportEntry r) {
+      return !r.createdAt.isBefore(from) && !r.createdAt.isAfter(to);
+    }).toList();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final List<ReportEntry> reports = controller.reports;
-    // Ticket Booking / Food POS (incl. returns) live in orders — net of returns.
-    final double total = controller.orders.fold<double>(
+    final List<ReportEntry> reports = _reportsInRange;
+    final List<OrderRecord> orders = _ordersInRange;
+    final double total = orders.fold<double>(
       0,
       (double value, OrderRecord order) => value + order.total,
     );
-    final int totalTickets = controller.orders.fold<int>(
+    final int totalTickets = orders.fold<int>(
       0,
       (int value, OrderRecord order) => value + order.netUnitCount,
     );
 
     return ReportPageBody(
       children: <Widget>[
-        // Register app-bar actions first so icons show immediately.
         ReportActionBar(
-          buildDocument: () => _buildDocument(reports, total, totalTickets),
-          controller: controller,
+          buildDocument: () =>
+              _buildDocument(reports, total, totalTickets),
+          controller: widget.controller,
           defaultType: 'Daily',
           totalAmount: total,
           totalTickets: totalTickets < 0 ? 0 : totalTickets,
           onAddReport: () => showCreateReportForm(
             context,
-            controller,
+            widget.controller,
             totalAmount: total,
             totalTickets: totalTickets < 0 ? 0 : totalTickets,
           ),
@@ -50,6 +102,10 @@ class ReportsScreen extends StatelessWidget {
           subtitle:
               'Live Ticket Booking / Food POS totals (returns reduce revenue).',
           icon: Icons.bar_chart_outlined,
+        ),
+        ReportDateRangeBar(
+          filters: _filters,
+          onChanged: (ReportFilterState s) => setState(() => _filters = s),
         ),
         ReportStatsRow(
           items: <ReportStatItem>[
@@ -81,8 +137,8 @@ class ReportsScreen extends StatelessWidget {
               ReportSectionTitle(
                 title: 'Saved Reports',
                 subtitle: reports.isEmpty
-                    ? 'No reports saved yet'
-                    : '${reports.length} records',
+                    ? 'No reports in selected range'
+                    : '${reports.length} records · ${_filters.periodLabel}',
               ),
               const SizedBox(height: 12),
               if (reports.isEmpty)
@@ -167,7 +223,7 @@ class ReportsScreen extends StatelessWidget {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  report.notes,
+                  'Description: ${report.notes}',
                   style: TextStyle(
                     fontSize: 12,
                     color: AppUi.muted(context),
@@ -188,7 +244,7 @@ class ReportsScreen extends StatelessWidget {
   ) {
     return ReportDocument(
       title: 'Reports & Sales',
-      subtitle: 'Saved reports overview',
+      subtitle: _filters.periodLabel,
       stats: <ReportStat>[
         ReportStat('Total Revenue', 'PKR ${total.toStringAsFixed(0)}'),
         ReportStat('Tickets Issued', '$totalTickets'),
@@ -204,6 +260,7 @@ class ReportsScreen extends StatelessWidget {
             'Period',
             'Amount (PKR)',
             'Tickets',
+            'Description',
             'Created',
           ],
           rows: reports
@@ -215,6 +272,7 @@ class ReportsScreen extends StatelessWidget {
                   r.periodLabel.replaceAll('→', '-').replaceAll('–', '-'),
                   r.totalAmount.toStringAsFixed(0),
                   '${r.totalTickets}',
+                  r.notes,
                   formatDateTimeCompact(r.createdAt),
                 ],
               )

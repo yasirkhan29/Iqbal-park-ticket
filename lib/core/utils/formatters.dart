@@ -45,3 +45,17 @@ String formatReceiptDateTime(DateTime date) {
   final String day = date.day.toString().padLeft(2, '0');
   return '${months[date.month - 1]} $day, ${date.year} $hour:$minute $suffix';
 }
+
+/// Thermal / PDF money — omit `.00` so amounts fit 58 mm paper, e.g. `Rs 1,000`.
+String formatReceiptMoney(double value) {
+  final bool whole = (value - value.roundToDouble()).abs() < 0.005;
+  final String fixed =
+      whole ? value.round().toString() : value.toStringAsFixed(2);
+  final List<String> parts = fixed.split('.');
+  final String withCommas = parts[0].replaceAllMapped(
+    RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+    (Match m) => '${m[1]},',
+  );
+  if (parts.length > 1) return 'Rs $withCommas.${parts[1]}';
+  return 'Rs $withCommas';
+}
