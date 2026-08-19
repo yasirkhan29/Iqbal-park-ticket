@@ -114,12 +114,13 @@ class _ClosingReportScreenState extends State<ClosingReportScreen> {
               icon: Icons.cloud_done_outlined,
               accent: const Color(0xFF5CD6FF),
             ),
-            ReportStatItem(
-              label: 'Offline Sales',
-              value: 'PKR ${offlineTotal.toStringAsFixed(0)}',
-              icon: Icons.cloud_off_outlined,
-              accent: const Color(0xFFFFB155),
-            ),
+            if (offlineTotal > 0)
+              ReportStatItem(
+                label: 'Offline Sales',
+                value: 'PKR ${offlineTotal.toStringAsFixed(0)}',
+                icon: Icons.cloud_off_outlined,
+                accent: const Color(0xFFFFB155),
+              ),
             ReportStatItem(
               label: 'Net Variance',
               value: 'PKR ${varianceTotal.toStringAsFixed(0)}',
@@ -222,7 +223,8 @@ class _ClosingReportScreenState extends State<ClosingReportScreen> {
         ReportStat('Counted Cash', 'PKR ${counted.toStringAsFixed(0)}'),
         ReportStat('Other Amount', 'PKR ${otherTotal.toStringAsFixed(0)}'),
         ReportStat('Online Sales', 'PKR ${onlineTotal.toStringAsFixed(0)}'),
-        ReportStat('Offline Sales', 'PKR ${offlineTotal.toStringAsFixed(0)}'),
+        if (offlineTotal > 0)
+          ReportStat('Offline Sales', 'PKR ${offlineTotal.toStringAsFixed(0)}'),
       ],
       sections: <ReportTableSection>[
         ReportTableSection(
@@ -394,7 +396,8 @@ class _ClosingReportScreenState extends State<ClosingReportScreen> {
                 ('Counted Cash', 'PKR ${s.countedTotal.toStringAsFixed(0)}'),
                 ('Other Amount', 'PKR ${s.otherTotal.toStringAsFixed(0)}'),
                 ('Online Sales', 'PKR ${online.toStringAsFixed(0)}'),
-                ('Offline Sales', 'PKR ${offline.toStringAsFixed(0)}'),
+                if (offline > 0)
+                  ('Offline Sales', 'PKR ${offline.toStringAsFixed(0)}'),
                 ('System Sales', 'PKR ${expected.toStringAsFixed(0)}'),
                 ('Variance', 'PKR ${variance.toStringAsFixed(0)}'),
               ];

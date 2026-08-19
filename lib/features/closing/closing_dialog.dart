@@ -131,20 +131,13 @@ class _CashCountDialogState extends State<_CashCountDialog> {
   void initState() {
     super.initState();
     _shift = _ShiftOrderSummary.fromController(widget.controller);
+    // Blank counts — operator enters notes / other manually.
     _ctrls = <int, TextEditingController>{
       for (final Denomination d in widget.controller.denominations)
-        d.value: TextEditingController(
-          text: '${_shift.suggestedNotes[d.value] ?? 0}',
-        ),
+        d.value: TextEditingController(),
     };
     _notesCtrl = TextEditingController();
     _otherRows.add(_OtherRowCtrls());
-    // Leftover coins / odd amount from note breakdown → Other suggestion.
-    if (_shift.suggestedOther > 0) {
-      _otherRows.first.amount.text =
-          _shift.suggestedOther.toStringAsFixed(0);
-      _otherRows.first.description.text = 'From orders (odd amount)';
-    }
   }
 
   @override
@@ -157,24 +150,6 @@ class _CashCountDialogState extends State<_CashCountDialog> {
     }
     _notesCtrl.dispose();
     super.dispose();
-  }
-
-  void _fillNotesFromOrders() {
-    setState(() {
-      for (final Denomination d in widget.controller.denominations) {
-        _ctrls[d.value]!.text = '${_shift.suggestedNotes[d.value] ?? 0}';
-      }
-      if (_shift.suggestedOther > 0) {
-        if (_otherRows.isEmpty) {
-          _otherRows.add(_OtherRowCtrls());
-        }
-        _otherRows.first.amount.text =
-            _shift.suggestedOther.toStringAsFixed(0);
-        if (_otherRows.first.description.text.trim().isEmpty) {
-          _otherRows.first.description.text = 'From orders (odd amount)';
-        }
-      }
-    });
   }
 
   List<OtherAmount> _otherAmounts() {
@@ -388,7 +363,7 @@ class _CashCountDialogState extends State<_CashCountDialog> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Original balance vs counted cash · Online / Offline sales.',
+                    'Expected amount from orders vs what you entered.',
                     style: TextStyle(
                       fontSize: 12,
                       color: AppUi.muted(dialogContext),
@@ -396,29 +371,33 @@ class _CashCountDialogState extends State<_CashCountDialog> {
                   ),
                   const SizedBox(height: 16),
                   _ResultRow(
-                    label: 'Original Balance',
+                    label: 'Expected (from sales)',
                     value: 'PKR ${original.toStringAsFixed(0)}',
                   ),
                   const SizedBox(height: 8),
                   _ResultRow(
-                    label: 'Online Sales',
-                    value: 'PKR ${_shift.onlineSales.toStringAsFixed(0)}',
-                  ),
-                  const SizedBox(height: 8),
-                  _ResultRow(
-                    label: 'Offline Sales',
-                    value: 'PKR ${_shift.offlineSales.toStringAsFixed(0)}',
-                  ),
-                  const SizedBox(height: 8),
-                  _ResultRow(
-                    label: 'Other Amount',
-                    value: 'PKR ${otherTotal.toStringAsFixed(0)}',
-                  ),
-                  const SizedBox(height: 8),
-                  _ResultRow(
-                    label: 'Counted Cash',
+                    label: 'You entered (counted)',
                     value: 'PKR ${counted.toStringAsFixed(0)}',
                   ),
+                  if (otherTotal > 0) ...<Widget>[
+                    const SizedBox(height: 8),
+                    _ResultRow(
+                      label: 'Other Amount (in counted)',
+                      value: 'PKR ${otherTotal.toStringAsFixed(0)}',
+                    ),
+                  ],
+                  if (_shift.offlineSales > 0) ...<Widget>[
+                    const SizedBox(height: 8),
+                    _ResultRow(
+                      label: 'Online Sales',
+                      value: 'PKR ${_shift.onlineSales.toStringAsFixed(0)}',
+                    ),
+                    const SizedBox(height: 8),
+                    _ResultRow(
+                      label: 'Offline Sales',
+                      value: 'PKR ${_shift.offlineSales.toStringAsFixed(0)}',
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   _ResultRow(
                     label: 'Difference',
@@ -434,8 +413,8 @@ class _CashCountDialogState extends State<_CashCountDialog> {
                   ],
                   const SizedBox(height: 18),
                   GlassButton(
-                    label: 'OK, Continue Logout',
-                    icon: Icons.check,
+                    label: 'OK, End Session',
+                    icon: Icons.logout_rounded,
                     expand: true,
                     onPressed: () => Navigator.of(dialogContext).pop(),
                   ),
@@ -471,7 +450,6 @@ class _CashCountDialogState extends State<_CashCountDialog> {
             denomination: d,
             controller: _ctrls[d.value]!,
             amount: rows[index].amount,
-            suggestedQty: _shift.suggestedNotes[d.value] ?? 0,
             onChanged: () => setState(() {}),
           ),
         );
@@ -551,15 +529,16 @@ class _CashCountDialogState extends State<_CashCountDialog> {
                     label: 'Till operator',
                     value: widget.operatorName,
                   ),
-                  const SizedBox(height: 10),
-                  _ShiftSummaryCard(
-                    originalBalance: _shift.originalBalance,
-                    onlineSales: _shift.onlineSales,
-                    offlineSales: _shift.offlineSales,
-                    orderCount: _shift.orderCount,
-                    onFillNotes: _fillNotesFromOrders,
+                  const SizedBox(height: 12),
+                  Text(
+                    'Count your cash notes and Other amounts below. '
+                    'Expected vs counted shows after Save.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppUi.muted(context),
+                    ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Text(
                     'Important Notes / Description',
                     style: TextStyle(
@@ -596,7 +575,7 @@ class _CashCountDialogState extends State<_CashCountDialog> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Summary of till counter Cash',
+                    'Till counter Cash (blank — enter counts)',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 15,
@@ -617,7 +596,7 @@ class _CashCountDialogState extends State<_CashCountDialog> {
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      'Counted Total',
+                      'You entered (Counted Total)',
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 16,
@@ -636,21 +615,8 @@ class _CashCountDialogState extends State<_CashCountDialog> {
                 ],
               ),
             ),
-            _MetaLine(
-              label: 'Original',
-              value: 'PKR ${_shift.originalBalance.toStringAsFixed(0)}',
-            ),
-            const SizedBox(height: 2),
-            _MetaLine(
-              label: 'Other Amt',
-              value:
-                  'PKR ${_otherAmounts().fold<double>(0, (double s, OtherAmount o) => s + o.amount).toStringAsFixed(0)}',
-            ),
-            const SizedBox(height: 4),
             Text(
-              'After submit: Cash Equal / Low / Over. '
-              'Online PKR ${_shift.onlineSales.toStringAsFixed(0)} · '
-              'Offline PKR ${_shift.offlineSales.toStringAsFixed(0)}.',
+              'After Save: Expected vs counted, then session ends.',
               style: TextStyle(
                 fontSize: 11,
                 color: AppUi.muted(context),
@@ -697,7 +663,7 @@ class _CashCountDialogState extends State<_CashCountDialog> {
                 Expanded(
                   flex: 2,
                   child: GlassButton(
-                    label: 'Submit Closing',
+                    label: 'Save Closing',
                     icon: Icons.check,
                     compact: true,
                     expand: true,
@@ -770,7 +736,8 @@ ReportDocument _buildClosingDocument({
         'PKR ${originalBalance.toStringAsFixed(0)}',
       ),
       ReportStat('Online Sales', 'PKR ${onlineSales.toStringAsFixed(0)}'),
-      ReportStat('Offline Sales', 'PKR ${offlineSales.toStringAsFixed(0)}'),
+      if (offlineSales > 0)
+        ReportStat('Offline Sales', 'PKR ${offlineSales.toStringAsFixed(0)}'),
       ReportStat('Counted total', 'PKR ${total.toStringAsFixed(0)}'),
       ReportStat('Other Amount', 'PKR ${otherTotal.toStringAsFixed(0)}'),
       ReportStat('Difference', 'PKR ${variance.toStringAsFixed(0)}'),
@@ -897,10 +864,6 @@ class _TableHeader extends StatelessWidget {
         children: <Widget>[
           Expanded(flex: 2, child: Text('PKR', style: style)),
           Expanded(
-            flex: 2,
-            child: Text('From orders', textAlign: TextAlign.center, style: style),
-          ),
-          Expanded(
             flex: 3,
             child: Text('Quantity', textAlign: TextAlign.center, style: style),
           ),
@@ -920,14 +883,12 @@ class _DenomInputRow extends StatelessWidget {
     required this.controller,
     required this.amount,
     required this.onChanged,
-    this.suggestedQty = 0,
   });
 
   final Denomination denomination;
   final TextEditingController controller;
   final double amount;
   final VoidCallback onChanged;
-  final int suggestedQty;
 
   @override
   Widget build(BuildContext context) {
@@ -942,19 +903,6 @@ class _DenomInputRow extends StatelessWidget {
               style: TextStyle(
                 fontWeight: FontWeight.w700,
                 color: AppUi.ink(context),
-              ),
-            ),
-          ),
-          Expanded(
-            flex: 2,
-            child: Text(
-              '$suggestedQty',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                color: suggestedQty > 0
-                    ? const Color(0xFFFFB155)
-                    : AppUi.muted(context),
               ),
             ),
           ),
@@ -989,6 +937,8 @@ class _DenomInputRow extends StatelessWidget {
                     ),
                     onChanged: (_) => onChanged(),
                     decoration: InputDecoration(
+                      hintText: '0',
+                      hintStyle: TextStyle(color: AppUi.muted(context)),
                       isDense: true,
                       filled: true,
                       fillColor: AppUi.fill(context),
@@ -1032,7 +982,7 @@ class _DenomInputRow extends StatelessWidget {
               amount.toStringAsFixed(0),
               textAlign: TextAlign.right,
               style: TextStyle(
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
                 color: AppUi.ink(context),
               ),
             ),
@@ -1319,115 +1269,6 @@ class _ShiftOrderSummary {
       orderCount: orderCount,
       suggestedNotes: notes,
       suggestedOther: leftover,
-    );
-  }
-}
-
-class _ShiftSummaryCard extends StatelessWidget {
-  const _ShiftSummaryCard({
-    required this.originalBalance,
-    required this.onlineSales,
-    required this.offlineSales,
-    required this.orderCount,
-    required this.onFillNotes,
-  });
-
-  final double originalBalance;
-  final double onlineSales;
-  final double offlineSales;
-  final int orderCount;
-  final VoidCallback onFillNotes;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: AppUi.fill(context),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppUi.border(context)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            'This shift ($orderCount orders)',
-            style: TextStyle(
-              fontWeight: FontWeight.w800,
-              color: AppUi.ink(context),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: <Widget>[
-              _chip(
-                context,
-                'Original Balance',
-                'PKR ${originalBalance.toStringAsFixed(0)}',
-                const Color(0xFF2ED47A),
-              ),
-              _chip(
-                context,
-                'Online',
-                'PKR ${onlineSales.toStringAsFixed(0)}',
-                const Color(0xFF5CD6FF),
-              ),
-              _chip(
-                context,
-                'Offline',
-                'PKR ${offlineSales.toStringAsFixed(0)}',
-                const Color(0xFFFFB155),
-              ),
-            ],
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: onFillNotes,
-              icon: const Icon(Icons.note_add_outlined, size: 18),
-              label: const Text('Fill notes from orders'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _chip(
-    BuildContext context,
-    String label,
-    String value,
-    Color color,
-  ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: alpha(color, 0.12),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: alpha(color, 0.35)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: AppUi.muted(context),
-            ),
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              fontWeight: FontWeight.w900,
-              color: color,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

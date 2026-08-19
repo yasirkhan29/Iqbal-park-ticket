@@ -227,13 +227,19 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
       0,
       (double a, OrderRecord o) => a + o.total,
     );
+    final double discountTotal = orders.fold<double>(
+      0,
+      (double a, OrderRecord o) => a + o.discount,
+    );
+    final int discountedOrders =
+        orders.where((OrderRecord o) => o.discount > 0).length;
 
     return ReportPageBody(
       children: <Widget>[
         const ReportPageHeader(
           title: 'Summary Report',
           subtitle:
-              'Online vs Offline sales, Cash receipt summary, plus totals by item, category and payment.',
+              'Online vs Offline sales, discount, Cash receipt summary, plus totals by item, category and payment.',
           icon: Icons.pie_chart_outline,
         ),
         ReportDateRangeBar(
@@ -289,17 +295,24 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
               accent: const Color(0xFF2ED47A),
             ),
             ReportStatItem(
+              label: 'Discount',
+              value: 'PKR ${discountTotal.toStringAsFixed(0)}',
+              icon: Icons.local_offer_outlined,
+              accent: const Color(0xFFE85D5D),
+            ),
+            ReportStatItem(
               label: 'Online Sales',
               value: 'PKR ${onlineTotal.toStringAsFixed(0)}',
               icon: Icons.cloud_done_outlined,
               accent: const Color(0xFF5CD6FF),
             ),
-            ReportStatItem(
-              label: 'Offline Sales',
-              value: 'PKR ${offlineTotal.toStringAsFixed(0)}',
-              icon: Icons.cloud_off_outlined,
-              accent: const Color(0xFFFFB155),
-            ),
+            if (offlineOrders.isNotEmpty)
+              ReportStatItem(
+                label: 'Offline Sales',
+                value: 'PKR ${offlineTotal.toStringAsFixed(0)}',
+                icon: Icons.cloud_off_outlined,
+                accent: const Color(0xFFFFB155),
+              ),
             ReportStatItem(
               label: 'Orders',
               value: '${orders.length}',
@@ -316,14 +329,22 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
           totalTickets: grandTickets,
           supportsFilters: true,
         ),
-        _connectivitySummary(
+        _discountSummary(
           context,
-          onlineOrders: onlineOrders,
-          offlineOrders: offlineOrders,
-          onlineTotal: onlineTotal,
-          offlineTotal: offlineTotal,
+          discountTotal: discountTotal,
+          discountedOrders: discountedOrders,
+          orderCount: orders.length,
           grandTotal: grandTotal,
         ),
+        if (offlineOrders.isNotEmpty)
+          _connectivitySummary(
+            context,
+            onlineOrders: onlineOrders,
+            offlineOrders: offlineOrders,
+            onlineTotal: onlineTotal,
+            offlineTotal: offlineTotal,
+            grandTotal: grandTotal,
+          ),
         _cashReceiptSummary(
           context,
           _ordersForCashSummary,
@@ -336,6 +357,67 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
         _summaryTable(context, 'By Category', catList, grandTotal),
         _summaryTable(context, 'By Payment Method', payList, grandTotal),
       ],
+    );
+  }
+
+  /// Discount totals for the filtered period.
+  Widget _discountSummary(
+    BuildContext context, {
+    required double discountTotal,
+    required int discountedOrders,
+    required int orderCount,
+    required double grandTotal,
+  }) {
+    final double gross = grandTotal + discountTotal;
+    final double share = gross == 0 ? 0 : discountTotal / gross * 100;
+
+    return ReportCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const ReportSectionTitle(
+            title: 'Discount Summary',
+            subtitle:
+                'Total discount given on Ticket Booking / Food POS orders',
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: <Widget>[
+              _cashStatChip(
+                context,
+                'Total Discount',
+                'PKR ${discountTotal.toStringAsFixed(0)}',
+                Icons.local_offer_outlined,
+                const Color(0xFFE85D5D),
+              ),
+              _cashStatChip(
+                context,
+                'Discounted Orders',
+                '$discountedOrders / $orderCount',
+                Icons.receipt_long_outlined,
+                const Color(0xFFFFB155),
+              ),
+              _cashStatChip(
+                context,
+                'Gross before Discount',
+                'PKR ${gross.toStringAsFixed(0)}',
+                Icons.account_balance_wallet_outlined,
+                const Color(0xFFAF7CFF),
+              ),
+              _cashStatChip(
+                context,
+                'Discount Share',
+                '${share.toStringAsFixed(1)}%',
+                Icons.pie_chart_outline,
+                const Color(0xFF5CD6FF),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -769,18 +851,32 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
       0,
       (double a, OrderRecord o) => a + o.total,
     );
+    final double discountTotal = orders.fold<double>(
+      0,
+      (double a, OrderRecord o) => a + o.discount,
+    );
+    final int discountedOrders =
+        orders.where((OrderRecord o) => o.discount > 0).length;
 
     return ReportDocument(
       title: 'Summary Report',
       subtitle: _filters.periodLabel,
       stats: <ReportStat>[
         ReportStat('Total Sales', 'PKR ${grandTotal.toStringAsFixed(0)}'),
-        ReportStat('Online Sales', 'PKR ${onlineTotal.toStringAsFixed(0)}'),
-        ReportStat('Offline Sales', 'PKR ${offlineTotal.toStringAsFixed(0)}'),
+        ReportStat('Discount', 'PKR ${discountTotal.toStringAsFixed(0)}'),
         ReportStat(
-          'Online − Offline',
-          'PKR ${(onlineTotal - offlineTotal).toStringAsFixed(0)}',
+          'Gross before Discount',
+          'PKR ${(grandTotal + discountTotal).toStringAsFixed(0)}',
         ),
+        ReportStat('Discounted Orders', '$discountedOrders'),
+        ReportStat('Online Sales', 'PKR ${onlineTotal.toStringAsFixed(0)}'),
+        if (offlineOrders.isNotEmpty) ...<ReportStat>[
+          ReportStat('Offline Sales', 'PKR ${offlineTotal.toStringAsFixed(0)}'),
+          ReportStat(
+            'Online - Offline',
+            'PKR ${(onlineTotal - offlineTotal).toStringAsFixed(0)}',
+          ),
+        ],
         ReportStat('Tickets Sold', '$grandTickets'),
         ReportStat('Orders', '${orders.length}'),
         ReportStat('Cash Total', 'PKR ${cashTotal.toStringAsFixed(0)}'),
@@ -788,35 +884,52 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
       ],
       sections: <ReportTableSection>[
         ReportTableSection(
-          title: 'Online vs Offline Sales',
-          headers: const <String>[
-            'Mode',
-            'Orders',
-            'Tickets',
-            'Total (PKR)',
-            'Share %',
-          ],
+          title: 'Discount Summary',
+          headers: const <String>['Metric', 'Value'],
           rows: <List<String>>[
+            <String>['Total Discount (PKR)', discountTotal.toStringAsFixed(0)],
+            <String>['Discounted Orders', '$discountedOrders'],
             <String>[
-              'Online',
-              '${onlineOrders.length}',
-              '${onlineOrders.fold<int>(0, (int a, OrderRecord o) => a + o.netUnitCount)}',
-              onlineTotal.toStringAsFixed(0),
-              grandTotal == 0
-                  ? '0'
-                  : (onlineTotal / grandTotal * 100).toStringAsFixed(1),
+              'Gross before Discount (PKR)',
+              (grandTotal + discountTotal).toStringAsFixed(0),
             ],
             <String>[
-              'Offline',
-              '${offlineOrders.length}',
-              '${offlineOrders.fold<int>(0, (int a, OrderRecord o) => a + o.netUnitCount)}',
-              offlineTotal.toStringAsFixed(0),
-              grandTotal == 0
-                  ? '0'
-                  : (offlineTotal / grandTotal * 100).toStringAsFixed(1),
+              'Net Sales after Discount (PKR)',
+              grandTotal.toStringAsFixed(0),
             ],
           ],
         ),
+        if (offlineOrders.isNotEmpty)
+          ReportTableSection(
+            title: 'Online vs Offline Sales',
+            headers: const <String>[
+              'Mode',
+              'Orders',
+              'Tickets',
+              'Total (PKR)',
+              'Share %',
+            ],
+            rows: <List<String>>[
+              <String>[
+                'Online',
+                '${onlineOrders.length}',
+                '${onlineOrders.fold<int>(0, (int a, OrderRecord o) => a + o.netUnitCount)}',
+                onlineTotal.toStringAsFixed(0),
+                grandTotal == 0
+                    ? '0'
+                    : (onlineTotal / grandTotal * 100).toStringAsFixed(1),
+              ],
+              <String>[
+                'Offline',
+                '${offlineOrders.length}',
+                '${offlineOrders.fold<int>(0, (int a, OrderRecord o) => a + o.netUnitCount)}',
+                offlineTotal.toStringAsFixed(0),
+                grandTotal == 0
+                    ? '0'
+                    : (offlineTotal / grandTotal * 100).toStringAsFixed(1),
+              ],
+            ],
+          ),
         ReportTableSection(
           title: 'Cash Receipt Summary — Items',
           headers: const <String>[

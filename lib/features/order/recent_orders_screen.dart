@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/glass_button.dart';
@@ -8,6 +9,7 @@ import '../../models/order_line.dart';
 import '../../models/order_record.dart';
 import '../../models/app_enums.dart';
 import '../../providers/app_controller.dart';
+import '../../providers/food_order_provider.dart';
 import 'order_return_dialog.dart';
 
 /// Recent Ticket Booking / Food POS sales — return from here after booking.
@@ -46,12 +48,16 @@ class _RecentOrdersScreenState extends State<RecentOrdersScreen> {
       context: context,
       controller: widget.controller,
       order: order,
+      foodOrderProvider: context.read<FoodOrderProvider>(),
     );
     if (!mounted || ret == null) return;
     setState(() {});
+    final String syncNote = ret.savedOffline || ret.isOfflineSale
+        ? ' (queued offline — will sync)'
+        : ' (posted to save_order)';
     showGlassSnackBar(
       context,
-      'Return saved (${ret.orderId}). Amount PKR ${ret.total.toStringAsFixed(0)}',
+      'Return saved (${ret.orderId}). Amount PKR ${ret.total.toStringAsFixed(0)}$syncNote',
     );
   }
 

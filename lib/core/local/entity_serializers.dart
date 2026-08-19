@@ -29,6 +29,7 @@ abstract final class EntitySerializers {
       'createdAt': order.createdAt.toIso8601String(),
       'paymentMethod': order.paymentMethod.name,
       'total': order.total,
+      'discount': order.discount,
       'source': order.source.name,
       'savedOffline': order.savedOffline,
       if (order.refOrderId != null && order.refOrderId!.isNotEmpty)
@@ -81,6 +82,7 @@ abstract final class EntitySerializers {
           .map((Map ticket) => ticketFromJson(Map<String, dynamic>.from(ticket)))
           .toList(),
       total: double.tryParse((json['total'] ?? '0').toString()) ?? 0,
+      discount: double.tryParse((json['discount'] ?? '0').toString()) ?? 0,
       source: OrderSourceX.fromName(json['source']?.toString()),
       savedOffline: () {
         if (json['savedOffline'] == true) return true;

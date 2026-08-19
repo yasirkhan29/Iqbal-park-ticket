@@ -7,7 +7,9 @@ import '../local/hive_database.dart';
 class ApiConfig {
   ApiConfig._();
 
-  static const String _defaultPosBaseUrl = 'https://poshotel.softpitch.net';
+  static const String _defaultPosBaseUrl =
+      'https://ticket.pleasureland.com.pk';
+  static const String _legacyPosBaseUrl = 'https://poshotel.softpitch.net';
   static const String _posMetaKey = 'pos_base_url';
   static const String _lanHubMetaKey = 'lan_hub_url';
 
@@ -48,14 +50,18 @@ class ApiConfig {
       final Box<dynamic> meta = HiveDatabase.box(HiveBoxes.meta);
       final String? pos = meta.get(_posMetaKey)?.toString();
       if (pos != null && pos.trim().isNotEmpty) {
-        posBaseUrl = pos.trim().replaceAll(RegExp(r'/+$'), '');
+        posBaseUrl = _normalizePosBaseUrl(pos);
+        if (posBaseUrl != pos.trim().replaceAll(RegExp(r'/+$'), '')) {
+          meta.put(_posMetaKey, posBaseUrl);
+        }
       }
       // Migrate old single base URL key if present.
       final String? legacy = meta.get('lan_base_url')?.toString();
       if ((pos == null || pos.isEmpty) &&
           legacy != null &&
           legacy.trim().isNotEmpty) {
-        posBaseUrl = legacy.trim().replaceAll(RegExp(r'/+$'), '');
+        posBaseUrl = _normalizePosBaseUrl(legacy);
+        meta.put(_posMetaKey, posBaseUrl);
       }
       final String? hub = meta.get(_lanHubMetaKey)?.toString();
       if (hub != null && hub.trim().isNotEmpty) {
@@ -66,8 +72,17 @@ class ApiConfig {
 
   static Future<void> setBaseUrl(String url) => setPosBaseUrl(url);
 
-  static Future<void> setPosBaseUrl(String url) async {
+  static String _normalizePosBaseUrl(String url) {
     final String cleaned = url.trim().replaceAll(RegExp(r'/+$'), '');
+    if (cleaned.isEmpty) return _defaultPosBaseUrl;
+    if (cleaned.toLowerCase() == _legacyPosBaseUrl) {
+      return _defaultPosBaseUrl;
+    }
+    return cleaned;
+  }
+
+  static Future<void> setPosBaseUrl(String url) async {
+    final String cleaned = _normalizePosBaseUrl(url);
     if (cleaned.isEmpty) return;
     posBaseUrl = cleaned;
     final Box<dynamic> meta = HiveDatabase.box(HiveBoxes.meta);

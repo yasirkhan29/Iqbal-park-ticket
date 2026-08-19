@@ -1,18 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/widgets/glass_button.dart';
 import '../../core/widgets/glass_feedback.dart';
 import '../../core/widgets/shared_widgets.dart';
+import '../../models/food_menu_item.dart';
+import '../../models/food_variant.dart';
 import '../../models/order_line.dart';
 import '../../models/order_record.dart';
 import '../../providers/app_controller.dart';
+import '../../providers/food_order_provider.dart';
 
-/// Shows qty-per-line return UI and saves via [AppController.createReturnFromOrder].
+/// Shows qty-per-line return UI, saves locally, then POSTs the same
+/// `/mobile/save_order` payload used by Ticket Booking / Food POS
+/// (`is_return: true`, negative quantities).
+///
 /// Returns the saved return order, or `null` if cancelled / nothing returned.
 Future<OrderRecord?> showOrderReturnDialog({
   required BuildContext context,
   required AppController controller,
   required OrderRecord order,
+  FoodOrderProvider? foodOrderProvider,
 }) async {
   final Map<String, int> qty = <String, int>{
     for (final OrderLine l in order.lines)
@@ -183,12 +191,110 @@ Future<OrderRecord?> showOrderReturnDialog({
     original: order,
     returnQtys: qty,
   );
-  if (ret == null && context.mounted) {
-    showGlassSnackBar(
-      context,
-      'Nothing left to return on this order.',
-      error: true,
-    );
+  if (ret == null) {
+    if (context.mounted) {
+      showGlassSnackBar(
+        context,
+        'Nothing left to return on this order.',
+        error: true,
+      );
+    }
+    return null;
   }
+
+  // Same POST as POS / Ticket Booking: save_order with negative qty.
+  final FoodOrderProvider? provider =
+      foodOrderProvider ??
+      (context.mounted ? context.read<FoodOrderProvider>() : null);
+  if (provider == null) return ret;
+
+  final int? userId = int.tryParse(controller.currentUser?.id ?? '');
+  if (userId == null) {
+    if (context.mounted) {
+      showGlassSnackBar(
+        context,
+        'Return saved locally. Login user missing for backend sync.',
+        error: true,
+      );
+    }
+    return ret;
+  }
+
+  final DateTime now = ret.createdAt;
+  final String margeId = now.microsecondsSinceEpoch.toString();
+  final Map<String, dynamic> payload = <String, dynamic>{
+    'orders': <Map<String, dynamic>>[
+      <String, dynamic>{
+        'order_date': _formatDate(now),
+        'order_time': _formatTime(now),
+        'marge_order_id': margeId,
+        'user_by': userId,
+        'total_amount': ret.total,
+        'paid_amount': ret.total,
+        'discount': 0,
+        'is_return': true,
+        'sub': ret.lines
+            .map(
+              (OrderLine line) => <String, dynamic>{
+                'product_id': int.tryParse(line.itemId) ?? 0,
+                'varient_id': _resolveVariantId(provider, line),
+                'quantity': line.quantity, // negative for return
+                'price': line.unitPrice,
+              },
+            )
+            .toList(),
+      },
+    ],
+  };
+
+  try {
+    final FoodOrderSaveResult result = await provider.saveOrder(payload);
+    if (result.queuedOffline) {
+      final OrderRecord offlineMarked = ret.copyWith(savedOffline: true);
+      await controller.replacePlacedOrder(
+        oldOrderId: ret.orderId,
+        order: offlineMarked,
+      );
+      return offlineMarked;
+    }
+  } catch (error) {
+    if (context.mounted) {
+      showGlassSnackBar(
+        context,
+        'Return saved locally. Backend sync failed: $error',
+        error: true,
+        duration: const Duration(seconds: 5),
+      );
+    }
+  }
+
   return ret;
+}
+
+int _resolveVariantId(FoodOrderProvider provider, OrderLine line) {
+  final FoodMenuItem? item = provider.items.cast<FoodMenuItem?>().firstWhere(
+        (FoodMenuItem? m) => m?.id == line.itemId,
+        orElse: () => null,
+      );
+  if (item == null) return 0;
+
+  final FoodVariant match = item.variants.cast<FoodVariant?>().firstWhere(
+        (FoodVariant? v) => v != null && (v.price - line.unitPrice).abs() < 0.01,
+        orElse: () => null,
+      ) ??
+      item.defaultVariant;
+  return int.tryParse(match.id) ?? 0;
+}
+
+String _formatDate(DateTime value) {
+  final String month = value.month.toString().padLeft(2, '0');
+  final String day = value.day.toString().padLeft(2, '0');
+  return '${value.year}-$month-$day';
+}
+
+String _formatTime(DateTime value) {
+  final String hour = value.hour.toString().padLeft(2, '0');
+  final String minute = value.minute.toString().padLeft(2, '0');
+  final String second = value.second.toString().padLeft(2, '0');
+  return '$hour:$minute:$second';
 }

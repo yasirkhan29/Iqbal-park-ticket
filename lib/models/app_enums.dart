@@ -122,7 +122,9 @@ extension AppSectionX on AppSection {
         AppSection.parkTickets ||
         AppSection.categories ||
         AppSection.branches ||
-        AppSection.history =>
+        AppSection.history ||
+        AppSection.trialBalance ||
+        AppSection.profitLoss =>
           false,
         _ => true,
       };

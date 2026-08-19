@@ -257,7 +257,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     initialValue: ApiConfig.posBaseUrl,
                     decoration: InputDecoration(
                       labelText: 'POS base URL',
-                      hintText: 'https://poshotel.softpitch.net',
+                      hintText: 'https://ticket.pleasureland.com.pk',
                       filled: true,
                       fillColor: AppUi.fillStrong(context),
                       border: OutlineInputBorder(

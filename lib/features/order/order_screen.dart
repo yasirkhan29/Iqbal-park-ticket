@@ -246,6 +246,7 @@ class _OrderScreenState extends State<OrderScreen> {
         offlineId: margeId,
         lines: cartLines,
         totalOverride: payable,
+        discount: discount,
         savedOffline: false,
       );
       await widget.controller.addPlacedOrderAndWait(localOrder);
@@ -271,6 +272,7 @@ class _OrderScreenState extends State<OrderScreen> {
           offlineId: result.localOrderId,
           lines: cartLines,
           totalOverride: payable,
+          discount: discount,
           savedOffline: false,
         );
         // Replace offline row with server-backed id when different.
@@ -380,6 +382,7 @@ class _OrderScreenState extends State<OrderScreen> {
     required List<_SelectedFoodLine> lines,
     String? offlineId,
     double? totalOverride,
+    double discount = 0,
     bool savedOffline = false,
   }) {
     final String orderId = savedOrder != null
@@ -453,6 +456,7 @@ class _OrderScreenState extends State<OrderScreen> {
           .toList(),
       tickets: tickets,
       total: totalOverride ?? lineSum,
+      discount: discount,
       savedOffline: savedOffline,
     );
   }

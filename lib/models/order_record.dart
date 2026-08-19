@@ -41,6 +41,7 @@ class OrderRecord {
     this.source = OrderSource.unknown,
     this.refOrderId,
     this.savedOffline = false,
+    this.discount = 0,
   });
 
   final String orderId;
@@ -54,6 +55,9 @@ class OrderRecord {
   final List<TicketRecord> tickets;
   final double total;
   final OrderSource source;
+
+  /// PKR discount applied at save (Ticket Booking / Food POS).
+  final double discount;
 
   /// Original sale order id when this record is a return.
   final String? refOrderId;
@@ -69,6 +73,12 @@ class OrderRecord {
   String get connectivityLabel => isOfflineSale ? 'Offline' : 'Online';
 
   int get ticketCount => tickets.length;
+
+  /// Line sum before discount (signed; returns stay negative).
+  double get grossTotal => lines.fold<double>(
+        0,
+        (double sum, OrderLine l) => sum + l.lineTotal,
+      );
 
   /// Net units sold (returns are negative and reduce the total).
   int get netUnitCount => lines.fold<int>(
@@ -94,6 +104,7 @@ class OrderRecord {
     PaymentMethod? paymentMethod,
     List<OrderLine>? lines,
     double? total,
+    double? discount,
     String? branchName,
     OrderSource? source,
     String? refOrderId,
@@ -111,6 +122,7 @@ class OrderRecord {
       lines: lines ?? this.lines,
       tickets: tickets,
       total: total ?? this.total,
+      discount: discount ?? this.discount,
       source: source ?? this.source,
       refOrderId: clearRefOrderId ? null : (refOrderId ?? this.refOrderId),
       savedOffline: savedOffline ?? this.savedOffline,
