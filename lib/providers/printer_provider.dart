@@ -454,7 +454,9 @@ class PrinterProvider extends ChangeNotifier {
       printer: target,
       name: 'receipts_${slips.length}',
       format: format,
-      usePrinterSettings: true,
+      // Driver paper size (often 80 mm / A4) stretches a ticket PDF and
+      // clips the right edge. Use the 58 mm-safe page we built instead.
+      usePrinterSettings: false,
       dynamicLayout: false,
       onLayout: (PdfPageFormat f) async => pdfBytes,
     );

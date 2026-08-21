@@ -59,3 +59,22 @@ String formatReceiptMoney(double value) {
   if (parts.length > 1) return 'Rs $withCommas.${parts[1]}';
   return 'Rs $withCommas';
 }
+
+/// Drop a duplicated variant suffix so `Swinger (Swinger)` prints as `Swinger`.
+String compactSlipTitle(String title) {
+  final String t = title.trim();
+  final int open = t.lastIndexOf(' (');
+  if (open <= 0 || !t.endsWith(')')) return t;
+  final String main = t.substring(0, open).trim();
+  final String inner = t.substring(open + 2, t.length - 1).trim();
+  if (main.toLowerCase() == inner.toLowerCase()) return main;
+  return t;
+}
+
+/// Compact qty line for 58 mm paper, e.g. `150 x 1`.
+String compactSlipQtyPrice(double unitPrice, int quantity) {
+  final bool whole = (unitPrice - unitPrice.roundToDouble()).abs() < 0.005;
+  final String price =
+      whole ? unitPrice.round().toString() : unitPrice.toStringAsFixed(2);
+  return '$price x $quantity';
+}

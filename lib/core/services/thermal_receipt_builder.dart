@@ -13,17 +13,31 @@ class ThermalReceiptBuilder {
     return _cachedProfile ??= await CapabilityProfile.load();
   }
 
-  static PaperSize paperSizeFor(int widthMm) =>
-      widthMm <= 58 ? PaperSize.mm58 : PaperSize.mm80;
+  static PaperSize paperSizeFor(int widthMm) => PaperSize.mm58;
 
-  /// Max printable chars for the configured roll (keeps a 1-char margin).
-  static int _charsPerLine(int widthMm) => widthMm <= 58 ? 31 : 47;
+  /// Font A columns that still fit a 58 mm roll after the printer dead-zone.
+  static const int _lineChars = 30;
 
   static String _fit(String text, int maxChars) {
     final String t = text.trim();
     if (t.length <= maxChars) return t;
     if (maxChars <= 1) return t.substring(0, maxChars);
     return '${t.substring(0, maxChars - 1)}.';
+  }
+
+  static String _center(String text, int width) {
+    final String t = _fit(text, width);
+    final int pad = ((width - t.length) / 2).floor();
+    return '${' ' * pad}$t';
+  }
+
+  /// Amount stays on the line; the left label shrinks if needed.
+  static String _leftRight(String left, String right, int width) {
+    final String r = _fit(right, width);
+    final int leftMax = width - r.length;
+    if (leftMax <= 1) return r.padLeft(width);
+    final String l = _fit(left, leftMax);
+    return '$l${r.padLeft(width - l.length)}';
   }
 
   /// One slip — used when building a multi-slip high-speed batch.
@@ -33,23 +47,15 @@ class ThermalReceiptBuilder {
     required Generator generator,
   }) {
     final List<int> bytes = <int>[];
-    final int lineChars = _charsPerLine(config.paperWidthMm);
-    // Amount column needs room for e.g. `Rs 10,000` — use half the line.
-    const int amountCols = 5;
-    const int itemCols = 7;
-    final int amountChars = (lineChars * amountCols / 12).floor();
-    final int itemChars = lineChars - amountChars;
+    const int lineChars = _lineChars;
 
     bytes.addAll(generator.reset());
     bytes.addAll(
       generator.text(
-        _fit(slip.storeName, lineChars),
+        _center(slip.storeName, lineChars),
         styles: const PosStyles(
-          align: PosAlign.center,
+          align: PosAlign.left,
           bold: true,
-          height: PosTextSize.size2,
-          // Keep normal width so the line matches 58/80 mm paper.
-          width: PosTextSize.size1,
         ),
       ),
     );
@@ -57,81 +63,74 @@ class ThermalReceiptBuilder {
     if (slip.address.trim().isNotEmpty) {
       bytes.addAll(
         generator.text(
-          _fit(slip.address.trim(), lineChars),
-          styles: const PosStyles(align: PosAlign.center),
+          _center(slip.address.trim(), lineChars),
+          styles: const PosStyles(align: PosAlign.left),
         ),
       );
     }
 
-    final List<String> meta = <String>[];
     if (slip.createdAt != null) {
-      meta.add('Date: ${formatReceiptDateTime(slip.createdAt!)}');
-    }
-    if (slip.tokenNo != null) {
-      meta.add('Token No: ${slip.tokenNo}');
-    }
-    if (meta.isNotEmpty) {
       bytes.addAll(
         generator.text(
-          _fit(meta.join('  '), lineChars),
-          styles: const PosStyles(align: PosAlign.center, bold: true),
+          _center(
+            'Date: ${formatReceiptDateTime(slip.createdAt!)}',
+            lineChars,
+          ),
+          styles: const PosStyles(align: PosAlign.left, bold: true),
+        ),
+      );
+    }
+    if (slip.tokenNo != null) {
+      bytes.addAll(
+        generator.text(
+          _center('Token No: ${slip.tokenNo}', lineChars),
+          styles: const PosStyles(align: PosAlign.left, bold: true),
         ),
       );
     }
 
-    bytes.addAll(generator.hr(ch: '-'));
+    bytes.addAll(generator.text('-' * lineChars));
     bytes.addAll(
-      generator.row(<PosColumn>[
-        PosColumn(
-          text: 'Item',
-          width: itemCols,
-          styles: const PosStyles(bold: true),
-        ),
-        PosColumn(
-          text: 'Total',
-          width: amountCols,
-          styles: const PosStyles(align: PosAlign.right, bold: true),
-        ),
-      ]),
+      generator.text(
+        _leftRight('Item', 'Total', lineChars),
+        styles: const PosStyles(bold: true),
+      ),
     );
-    bytes.addAll(generator.hr(ch: '-'));
+    bytes.addAll(generator.text('-' * lineChars));
 
     for (final ThermalSlipLine line in slip.lines) {
       final String amount = formatReceiptMoney(line.lineTotal);
-      final String itemLabel = '${line.title} (${line.detail})';
-      // Item on its own line(s) so the amount is never clipped.
+      final String itemLabel = compactSlipTitle(line.title);
       bytes.addAll(generator.text(_fit(itemLabel, lineChars)));
       bytes.addAll(
         generator.text(
-          _fit(amount, amountChars.clamp(8, lineChars)),
-          styles: const PosStyles(align: PosAlign.right, bold: true),
+          _leftRight(
+            compactSlipQtyPrice(line.unitPrice, line.quantity),
+            amount,
+            lineChars,
+          ),
         ),
       );
-      bytes.addAll(generator.hr(ch: '-'));
+      bytes.addAll(generator.text('-' * lineChars));
     }
 
     bytes.addAll(
-      generator.row(<PosColumn>[
-        PosColumn(
-          text: _fit('Grand Total', itemChars),
-          width: itemCols,
-          styles: const PosStyles(bold: true),
-        ),
-        PosColumn(
-          text: _fit(formatReceiptMoney(slip.total), amountChars),
-          width: amountCols,
-          styles: const PosStyles(align: PosAlign.right, bold: true),
-        ),
-      ]),
-    );
-    bytes.addAll(generator.hr(ch: '-'));
-    bytes.addAll(
       generator.text(
-        'No Refund No Exchange',
-        styles: const PosStyles(align: PosAlign.center, bold: true),
+        _leftRight(
+          'Grand Total',
+          formatReceiptMoney(slip.total),
+          lineChars,
+        ),
+        styles: const PosStyles(bold: true),
       ),
     );
-    // Minimal feed for higher print speed.
+    bytes.addAll(generator.text('-' * lineChars));
+    bytes.addAll(
+      generator.text(
+        _center('No Refund No Exchange', lineChars),
+        styles: const PosStyles(align: PosAlign.left, bold: true),
+      ),
+    );
     bytes.addAll(generator.feed(1));
     if (config.autoCut) {
       bytes.addAll(generator.cut());

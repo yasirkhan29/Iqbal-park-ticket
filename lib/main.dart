@@ -72,7 +72,6 @@ class _MyAppState extends State<MyApp> {
     _storeSettingsProvider = StoreSettingsProvider(store: _store);
     _userDirectoryProvider = UserDirectoryProvider(
       store: _store,
-      connectivity: _connectivity,
     );
     _printerProvider = PrinterProvider();
 

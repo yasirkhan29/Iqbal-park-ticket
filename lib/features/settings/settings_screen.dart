@@ -207,6 +207,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       value: paperLabel,
                       decoration: InputDecoration(
                         labelText: 'Paper Width',
+                        helperText: 'Use 58 mm for standard ticket rolls',
                         filled: true,
                         fillColor: AppUi.fillStrong(context),
                         border: OutlineInputBorder(

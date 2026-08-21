@@ -193,6 +193,10 @@ class ThermalSlipLine {
 
   double get lineTotal => unitPrice * quantity;
 
-  String get detail =>
-      '${unitPrice.toStringAsFixed(2)} x ${quantity.toStringAsFixed(2)}';
+  String get detail {
+    final bool whole = (unitPrice - unitPrice.roundToDouble()).abs() < 0.005;
+    final String price =
+        whole ? unitPrice.round().toString() : unitPrice.toStringAsFixed(2);
+    return '$price x $quantity';
+  }
 }

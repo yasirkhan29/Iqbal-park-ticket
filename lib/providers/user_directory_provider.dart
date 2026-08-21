@@ -4,7 +4,6 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 
 import '../core/services/hive_local_store.dart';
-import '../core/services/lan_connectivity_service.dart';
 import '../core/services/user_directory_service.dart';
 import '../models/remote_user.dart';
 
@@ -12,14 +11,11 @@ class UserDirectoryProvider extends ChangeNotifier {
   UserDirectoryProvider({
     UserDirectoryService? service,
     required HiveLocalStore store,
-    required LanConnectivityService connectivity,
   })  : _service = service ?? UserDirectoryService(),
-        _store = store,
-        _connectivity = connectivity;
+        _store = store;
 
   final UserDirectoryService _service;
   final HiveLocalStore _store;
-  final LanConnectivityService _connectivity;
 
   final List<RemoteUser> _users = <RemoteUser>[];
   bool _isLoading = false;
@@ -35,7 +31,7 @@ class UserDirectoryProvider extends ChangeNotifier {
 
   Future<void> load({bool force = false}) async {
     if (_isLoading) return;
-    if (_hasLoaded && !force) return;
+    if (_hasLoaded && !force && _users.isNotEmpty) return;
 
     _isLoading = true;
     _error = null;
@@ -52,17 +48,7 @@ class UserDirectoryProvider extends ChangeNotifier {
     }
 
     try {
-      final bool online =
-          _connectivity.lanAvailable || await _connectivity.checkNow();
-      if (!online) {
-        if (_users.isEmpty) {
-          _error =
-              'Offline — no cached users yet. Connect LAN once to sync staff.';
-        }
-        _hasLoaded = true;
-        return;
-      }
-
+      // Staff list always comes from cloud POS, not the LAN hub.
       final List<RemoteUser> fetched = await _service.fetchUsers();
       _users
         ..clear()
@@ -79,11 +65,12 @@ class UserDirectoryProvider extends ChangeNotifier {
       debugPrintStack(stackTrace: stackTrace);
       if (_users.isEmpty) {
         _error = error.toString();
+        _hasLoaded = false;
       } else {
         _error = 'Using cached users (server unreachable).';
         _servedFromCache = true;
+        _hasLoaded = true;
       }
-      _hasLoaded = true;
     } finally {
       _isLoading = false;
       notifyListeners();

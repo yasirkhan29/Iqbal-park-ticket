@@ -60,7 +60,7 @@ class FoodOrderProvider extends ChangeNotifier {
     return result.values.toList();
   }
 
-  /// LAN up → server → Hive cache. LAN down → Hive cache only.
+  /// POS menu: always fetch from cloud, fall back to Hive cache.
   Future<void> load({bool force = false}) async {
     if (_isLoading) return;
     if (_hasLoaded && !force) return;
@@ -80,17 +80,6 @@ class FoodOrderProvider extends ChangeNotifier {
     }
 
     try {
-      final bool online =
-          _connectivity.lanAvailable || await _connectivity.checkNow();
-      if (!online) {
-        if (_items.isEmpty) {
-          _error =
-              'Offline — no cached food menu yet. Connect LAN once to sync.';
-        }
-        _hasLoaded = true;
-        return;
-      }
-
       final List<FoodMenuItem> fetched = await _service.fetchFoodItems();
       _items
         ..clear()

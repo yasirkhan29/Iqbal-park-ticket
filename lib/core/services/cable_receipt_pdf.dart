@@ -12,8 +12,37 @@ class CableReceiptPdf {
 
   static String _rs(double value) => formatReceiptMoney(value);
 
-  static PdfPageFormat formatFor(int paperWidthMm) =>
-      paperWidthMm <= 58 ? PdfPageFormat.roll57 : PdfPageFormat.roll80;
+  /// Printable width that fits a 58 mm ticket roll after printer dead-zones.
+  ///
+  /// A full 57/80 mm PDF is scaled or shifted by Windows drivers and clips
+  /// the right edge (prices / token). Keep both paper settings inside 58 mm.
+  static PdfPageFormat formatFor(int paperWidthMm) {
+    return PdfPageFormat(
+      48 * PdfPageFormat.mm,
+      double.infinity,
+      marginAll: 1.2 * PdfPageFormat.mm,
+    );
+  }
+
+  static pw.Widget _kvRight(String left, String right, {double size = 8}) {
+    return pw.Row(
+      children: <pw.Widget>[
+        pw.Expanded(
+          child: pw.Text(
+            left,
+            style: pw.TextStyle(fontSize: size, fontWeight: pw.FontWeight.bold),
+            maxLines: 1,
+          ),
+        ),
+        pw.SizedBox(width: 4),
+        pw.Text(
+          right,
+          style: pw.TextStyle(fontSize: size, fontWeight: pw.FontWeight.bold),
+          maxLines: 1,
+        ),
+      ],
+    );
+  }
 
   static pw.Widget _slipBody(ThermalSlip slip) {
     return pw.Column(
@@ -22,102 +51,70 @@ class CableReceiptPdf {
         pw.Text(
           slip.storeName,
           style: pw.TextStyle(
-            fontSize: 14,
+            fontSize: 11,
             fontWeight: pw.FontWeight.bold,
           ),
           textAlign: pw.TextAlign.center,
+          maxLines: 2,
         ),
         if (slip.address.trim().isNotEmpty)
           pw.Text(
             slip.address.trim(),
-            style: const pw.TextStyle(fontSize: 9),
-            textAlign: pw.TextAlign.center,
-          ),
-        if (slip.createdAt != null || slip.tokenNo != null)
-          pw.Text(
-            <String>[
-              if (slip.createdAt != null)
-                'Date: ${formatReceiptDateTime(slip.createdAt!)}',
-              if (slip.tokenNo != null) 'Token No: ${slip.tokenNo}',
-            ].join('  '),
             style: const pw.TextStyle(fontSize: 8),
             textAlign: pw.TextAlign.center,
+            maxLines: 2,
+          ),
+        if (slip.createdAt != null)
+          pw.Text(
+            'Date: ${formatReceiptDateTime(slip.createdAt!)}',
+            style: const pw.TextStyle(fontSize: 7.5),
+            textAlign: pw.TextAlign.center,
+            maxLines: 2,
+          ),
+        if (slip.tokenNo != null)
+          pw.Text(
+            'Token No: ${slip.tokenNo}',
+            style: pw.TextStyle(
+              fontSize: 8,
+              fontWeight: pw.FontWeight.bold,
+            ),
+            textAlign: pw.TextAlign.center,
           ),
         pw.Text(
-          '--------------------------------',
+          '------------------------------',
           textAlign: pw.TextAlign.center,
-          style: const pw.TextStyle(fontSize: 8),
+          style: const pw.TextStyle(fontSize: 7),
         ),
-        pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: <pw.Widget>[
-            pw.Text(
-              'Item',
-              style: pw.TextStyle(
-                fontSize: 9,
-                fontWeight: pw.FontWeight.bold,
-              ),
-            ),
-            pw.Text(
-              'Total',
-              style: pw.TextStyle(
-                fontSize: 9,
-                fontWeight: pw.FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
+        _kvRight('Item', 'Total', size: 8),
         pw.Text(
-          '--------------------------------',
+          '------------------------------',
           textAlign: pw.TextAlign.center,
-          style: const pw.TextStyle(fontSize: 8),
+          style: const pw.TextStyle(fontSize: 7),
         ),
         for (final ThermalSlipLine line in slip.lines) ...<pw.Widget>[
           pw.Text(
-            '${line.title} (${line.detail})',
+            compactSlipTitle(line.title),
             style: const pw.TextStyle(fontSize: 8),
+            maxLines: 2,
           ),
-          pw.Align(
-            alignment: pw.Alignment.centerRight,
-            child: pw.Text(
-              _rs(line.lineTotal),
-              style: pw.TextStyle(
-                fontSize: 9,
-                fontWeight: pw.FontWeight.bold,
-              ),
-            ),
+          _kvRight(
+            compactSlipQtyPrice(line.unitPrice, line.quantity),
+            _rs(line.lineTotal),
+            size: 8,
           ),
           pw.Text(
-            '--------------------------------',
+            '------------------------------',
             textAlign: pw.TextAlign.center,
-            style: const pw.TextStyle(fontSize: 8),
+            style: const pw.TextStyle(fontSize: 7),
           ),
         ],
-        pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: <pw.Widget>[
-            pw.Text(
-              'Grand Total',
-              style: pw.TextStyle(
-                fontSize: 10,
-                fontWeight: pw.FontWeight.bold,
-              ),
-            ),
-            pw.Text(
-              _rs(slip.total),
-              style: pw.TextStyle(
-                fontSize: 10,
-                fontWeight: pw.FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
+        _kvRight('Grand Total', _rs(slip.total), size: 9),
         pw.SizedBox(height: 2),
         pw.Text(
           'No Refund No Exchange',
           textAlign: pw.TextAlign.center,
           style: pw.TextStyle(
-            fontSize: 8,
+            fontSize: 7.5,
             fontWeight: pw.FontWeight.bold,
           ),
         ),
@@ -142,7 +139,7 @@ class CableReceiptPdf {
       pdf.addPage(
         pw.Page(
           pageFormat: format,
-          margin: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+          margin: const pw.EdgeInsets.fromLTRB(2, 3, 2, 3),
           build: (pw.Context ctx) => _slipBody(slip),
         ),
       );

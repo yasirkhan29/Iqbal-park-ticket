@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -14,12 +15,18 @@ class UserDirectoryService {
   Future<List<RemoteUser>> fetchUsers() async {
     late final http.Response response;
     try {
-      response = await _client.get(
-        ApiConfig.userListUri(),
-        headers: const <String, String>{
-          'X-API-KEY': ApiConfig.apiKeyHeader,
-          'Accept': 'application/json',
-        },
+      response = await _client
+          .get(
+            ApiConfig.userListUri(),
+            headers: const <String, String>{
+              'X-API-KEY': ApiConfig.apiKeyHeader,
+              'Accept': 'application/json',
+            },
+          )
+          .timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      throw Exception(
+        'POS user list timed out (${ApiConfig.posBaseUrl}). Check internet and try again.',
       );
     } on http.ClientException catch (error) {
       if (kIsWeb) {

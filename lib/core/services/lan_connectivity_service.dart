@@ -8,16 +8,17 @@ import '../config/api_config.dart';
 import '../../providers/lan_network_provider.dart';
 import 'lan_server_service.dart';
 
-/// Detects whether the booth can reach the LAN hub (hostname) / network.
+/// Detects whether the booth can reach the LAN hub and/or cloud POS.
 ///
 /// When a [LanNetworkProvider] is attached:
-/// - Server role → available while hosting
-/// - Client role → probes paired hub via computer name
+/// - Server role → available while hosting, otherwise POS cloud
+/// - Client role → paired hub first, then POS cloud fallback
+/// - Unpaired → POS `{posBaseUrl}/mobile/settinginfo`
 class LanConnectivityService extends ChangeNotifier {
   LanConnectivityService({
     Connectivity? connectivity,
     http.Client? client,
-    Duration probeTimeout = const Duration(seconds: 3),
+    Duration probeTimeout = const Duration(seconds: 10),
     Duration probeInterval = const Duration(seconds: 12),
   })  : _connectivity = connectivity ?? Connectivity(),
         _client = client ?? http.Client(),
@@ -35,6 +36,7 @@ class LanConnectivityService extends ChangeNotifier {
 
   bool _lanAvailable = false;
   bool _checking = false;
+  Completer<bool>? _inFlight;
   String? _lastError;
   DateTime? _lastCheckedAt;
 
@@ -63,77 +65,82 @@ class LanConnectivityService extends ChangeNotifier {
   }
 
   Future<bool> checkNow() async {
-    if (_checking) return _lanAvailable;
+    final Completer<bool>? existing = _inFlight;
+    if (existing != null) return existing.future;
+
+    final Completer<bool> done = Completer<bool>();
+    _inFlight = done;
     _checking = true;
 
     try {
-      final LanNetworkProvider? lan = _lanNetwork;
-      if (lan != null && lan.isServer) {
-        final bool hosting = lan.isConnected;
-        _setAvailability(
-          hosting,
-          error: hosting ? null : (lan.statusMessage ?? 'Server not hosting'),
-        );
-        return hosting;
-      }
-
-      if (lan != null && lan.isClient && lan.pairedServer != null) {
-        final bool ok =
-            await LanServerService.probeServer(lan.pairedServer!);
-        _setAvailability(
-          ok,
-          error: ok
-              ? null
-              : 'Paired server unreachable: ${lan.pairedServer!.hostname}',
-        );
-        // Keep LanNetworkProvider status in sync without wiping local pairing.
-        if (ok) {
-          await lan.onServerReachable();
-        } else {
-          lan.onServerUnreachable();
-        }
-        return ok;
-      }
-
-      final List<ConnectivityResult> results =
-          await _connectivity.checkConnectivity();
-      final bool hasLink = results.any(
-        (ConnectivityResult r) =>
-            r == ConnectivityResult.wifi ||
-            r == ConnectivityResult.ethernet ||
-            r == ConnectivityResult.mobile ||
-            r == ConnectivityResult.vpn ||
-            r == ConnectivityResult.other,
-      );
-
-      if (!hasLink) {
-        _setAvailability(false, error: 'No network interface');
-        return false;
-      }
-
-      final bool reachable = await _probeServer();
-      _setAvailability(
-        reachable,
-        error: reachable
-            ? null
-            : 'Server unreachable at ${ApiConfig.healthUri()}',
-      );
-      return reachable;
+      final bool result = await _probeAvailability();
+      done.complete(result);
+      return result;
     } catch (error) {
       _setAvailability(false, error: error.toString());
+      if (!done.isCompleted) done.complete(false);
       return false;
     } finally {
       _checking = false;
+      _inFlight = null;
       _lastCheckedAt = DateTime.now();
       notifyListeners();
     }
   }
 
-  Future<bool> _probeServer() async {
+  Future<bool> _probeAvailability() async {
+    final LanNetworkProvider? lan = _lanNetwork;
+    if (lan != null && lan.isServer) {
+      final bool hosting = lan.isConnected;
+      if (hosting) {
+        _setAvailability(true);
+        return true;
+      }
+      // Hosting is down — still allow POS cloud (login / menu / orders).
+    }
+
+    if (lan != null && lan.isClient && lan.pairedServer != null) {
+      final bool ok = await LanServerService.probeServer(lan.pairedServer!);
+      if (ok) {
+        _setAvailability(true);
+        await lan.onServerReachable();
+        return true;
+      }
+      lan.onServerUnreachable();
+      // Paired hub is down — fall through to POS so staff can still sign in.
+    }
+
+    final List<ConnectivityResult> results =
+        await _connectivity.checkConnectivity();
+    final bool hasLink = results.any(
+      (ConnectivityResult r) =>
+          r == ConnectivityResult.wifi ||
+          r == ConnectivityResult.ethernet ||
+          r == ConnectivityResult.mobile ||
+          r == ConnectivityResult.vpn ||
+          r == ConnectivityResult.other,
+    );
+
+    if (!hasLink) {
+      _setAvailability(false, error: 'No network interface');
+      return false;
+    }
+
+    final bool reachable = await _probePos();
+    _setAvailability(
+      reachable,
+      error: reachable
+          ? null
+          : 'POS unreachable at ${ApiConfig.settingInfoUri()}',
+    );
+    return reachable;
+  }
+
+  Future<bool> _probePos() async {
     try {
       final http.Response response = await _client
           .get(
-            ApiConfig.healthUri(),
+            ApiConfig.settingInfoUri(),
             headers: const <String, String>{
               'X-API-KEY': ApiConfig.apiKeyHeader,
               'Accept': 'application/json',

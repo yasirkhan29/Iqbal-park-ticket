@@ -16,8 +16,7 @@ class CompactReceiptLine {
 
   double get lineTotal => unitPrice * quantity;
 
-  String get detail =>
-      '${unitPrice.toStringAsFixed(2)} x ${quantity.toStringAsFixed(2)}';
+  String get detail => compactSlipQtyPrice(unitPrice, quantity);
 }
 
 String _rs(double value) => formatReceiptMoney(value);
@@ -80,15 +79,21 @@ class CompactPosReceipt extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 12, height: 1.0),
               ),
-            if (createdAt != null || tokenNo != null)
+            if (createdAt != null)
               Text(
-                <String>[
-                  if (createdAt != null)
-                    'Date: ${formatReceiptDateTime(createdAt!)}',
-                  if (tokenNo != null) 'Token No: $tokenNo',
-                ].join('  '),
+                'Date: ${formatReceiptDateTime(createdAt!)}',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 10, height: 1.0),
+                style: const TextStyle(fontSize: 10, height: 1.15),
+              ),
+            if (tokenNo != null)
+              Text(
+                'Token No: $tokenNo',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 10,
+                  height: 1.15,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             const _FullDotLine(),
             const Row(
@@ -108,18 +113,25 @@ class CompactPosReceipt extends StatelessWidget {
             const _FullDotLine(),
             for (final CompactReceiptLine line in lines) ...<Widget>[
               Text(
-                '${line.title} (${line.detail})',
+                compactSlipTitle(line.title),
                 style: const TextStyle(fontSize: 11, height: 1.15),
               ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  _rs(line.lineTotal),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    height: 1.15,
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      line.detail,
+                      style: const TextStyle(fontSize: 11, height: 1.15),
+                    ),
                   ),
-                ),
+                  Text(
+                    _rs(line.lineTotal),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      height: 1.15,
+                    ),
+                  ),
+                ],
               ),
               const _FullDotLine(),
             ],
