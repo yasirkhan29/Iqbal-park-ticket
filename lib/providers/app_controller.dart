@@ -128,7 +128,7 @@ class AppController extends ChangeNotifier {
   List<StaffUser> get users => List<StaffUser>.unmodifiable(_users);
   List<Branch> get branches => List<Branch>.unmodifiable(_branches);
 
-  /// Orders for the logged-in user only (other users' sales stay hidden).
+  /// Orders for the logged-in user only (booth screens).
   List<OrderRecord> get orders {
     final String? uid = _currentUser?.id;
     if (uid == null || uid.isEmpty) {
@@ -138,6 +138,10 @@ class AppController extends ChangeNotifier {
       _orders.where((OrderRecord o) => o.userId == uid),
     );
   }
+
+  /// Every order stored on this PC (LAN clients + this till). Use for reports.
+  List<OrderRecord> get allOrders =>
+      List<OrderRecord>.unmodifiable(_orders);
 
   /// Closings for the logged-in user only.
   List<ClosingSession> get closings {
@@ -149,6 +153,10 @@ class AppController extends ChangeNotifier {
       _closings.where((ClosingSession s) => s.userId == uid),
     );
   }
+
+  /// Every closing stored on this PC. Use for reports on the server till.
+  List<ClosingSession> get allClosings =>
+      List<ClosingSession>.unmodifiable(_closings);
   TicketSettings get ticketSettings => _ticketSettings;
   List<Denomination> get denominations => _denominations;
 
@@ -643,6 +651,11 @@ class AppController extends ChangeNotifier {
     // the order is built — do not bump the legacy global seed here (that was
     // causing gaps / “missing” numbers on bulk prints).
     _persistOrder(order);
+    _enqueueSync(
+      SyncEntityType.order,
+      order.orderId,
+      EntitySerializers.orderToJson(order),
+    );
     notifyListeners();
   }
 
@@ -729,6 +742,11 @@ class AppController extends ChangeNotifier {
     } catch (error) {
       debugPrint('AppController.addPlacedOrderAndWait failed: $error');
     }
+    _enqueueSync(
+      SyncEntityType.order,
+      order.orderId,
+      EntitySerializers.orderToJson(order),
+    );
     notifyListeners();
   }
 
@@ -1114,6 +1132,93 @@ class AppController extends ChangeNotifier {
     _reports.removeWhere((ReportEntry r) => r.id == reportId);
     _store.deleteReport(reportId);
     notifyListeners();
+  }
+
+  /// Merge a record received from a LAN client into this server's live state.
+  Future<void> ingestFromLan(
+    String kind,
+    String entityId,
+    Map<String, dynamic> payload,
+  ) async {
+    try {
+      switch (kind) {
+        case 'order':
+          final OrderRecord order = EntitySerializers.orderFromJson(payload);
+          final int index = _orders.indexWhere(
+            (OrderRecord o) => o.orderId == order.orderId,
+          );
+          if (index >= 0) {
+            _orders[index] = order;
+          } else {
+            _orders.insert(0, order);
+          }
+          _orders.sort(
+            (OrderRecord a, OrderRecord b) => b.createdAt.compareTo(a.createdAt),
+          );
+          break;
+        case 'booking':
+        case 'ticketVerify':
+          final BookingRecord booking =
+              EntitySerializers.bookingFromJson(payload);
+          final int index = _bookings.indexWhere(
+            (BookingRecord b) => b.bookingId == booking.bookingId,
+          );
+          if (index >= 0) {
+            _bookings[index] = booking;
+          } else {
+            _bookings.insert(0, booking);
+          }
+          _bookings.sort(
+            (BookingRecord a, BookingRecord b) =>
+                b.createdAt.compareTo(a.createdAt),
+          );
+          break;
+        case 'closing':
+          final ClosingSession session =
+              EntitySerializers.closingFromJson(payload);
+          final int index = _closings.indexWhere(
+            (ClosingSession s) => s.id == session.id,
+          );
+          if (index >= 0) {
+            _closings[index] = session;
+          } else {
+            _closings.insert(0, session);
+          }
+          _closings.sort(
+            (ClosingSession a, ClosingSession b) =>
+                b.closedAt.compareTo(a.closedAt),
+          );
+          break;
+        case 'ride':
+          final RideInfo ride = EntitySerializers.rideFromJson(payload);
+          final int index = _rides.indexWhere((RideInfo r) => r.id == ride.id);
+          if (index >= 0) {
+            _rides[index] = ride;
+          } else {
+            _rides.insert(0, ride);
+          }
+          break;
+        case 'report':
+          final ReportEntry report = EntitySerializers.reportFromJson(payload);
+          final int index =
+              _reports.indexWhere((ReportEntry r) => r.id == report.id);
+          if (index >= 0) {
+            _reports[index] = report;
+          } else {
+            _reports.insert(0, report);
+          }
+          break;
+        case 'foodOrder':
+          break;
+        default:
+          debugPrint('AppController.ingestFromLan ignored kind=$kind id=$entityId');
+          return;
+      }
+      notifyListeners();
+      _syncService?.syncPending();
+    } catch (error) {
+      debugPrint('AppController.ingestFromLan failed ($kind $entityId): $error');
+    }
   }
 
   void _enqueueSync(

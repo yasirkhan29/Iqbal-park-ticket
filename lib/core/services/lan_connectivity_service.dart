@@ -18,7 +18,7 @@ class LanConnectivityService extends ChangeNotifier {
   LanConnectivityService({
     Connectivity? connectivity,
     http.Client? client,
-    Duration probeTimeout = const Duration(seconds: 10),
+    Duration probeTimeout = const Duration(seconds: 3),
     Duration probeInterval = const Duration(seconds: 12),
   })  : _connectivity = connectivity ?? Connectivity(),
         _client = client ?? http.Client(),
@@ -35,12 +35,14 @@ class LanConnectivityService extends ChangeNotifier {
   Timer? _probeTimer;
 
   bool _lanAvailable = false;
+  bool _posAvailable = false;
   bool _checking = false;
   Completer<bool>? _inFlight;
   String? _lastError;
   DateTime? _lastCheckedAt;
 
   bool get lanAvailable => _lanAvailable;
+  bool get posAvailable => _posAvailable;
   bool get isOffline => !_lanAvailable;
   bool get checking => _checking;
   String? get lastError => _lastError;
@@ -94,6 +96,7 @@ class LanConnectivityService extends ChangeNotifier {
       final bool hosting = lan.isConnected;
       if (hosting) {
         _setAvailability(true);
+        unawaited(_refreshPosAvailability());
         return true;
       }
       // Hosting is down — still allow POS cloud (login / menu / orders).
@@ -104,10 +107,13 @@ class LanConnectivityService extends ChangeNotifier {
       if (ok) {
         _setAvailability(true);
         await lan.onServerReachable();
+        unawaited(_refreshPosAvailability());
         return true;
       }
       lan.onServerUnreachable();
-      // Paired hub is down — fall through to POS so staff can still sign in.
+      _posAvailable = false;
+      _setAvailability(false, error: 'LAN server unreachable');
+      return false;
     }
 
     final List<ConnectivityResult> results =
@@ -127,6 +133,7 @@ class LanConnectivityService extends ChangeNotifier {
     }
 
     final bool reachable = await _probePos();
+    _posAvailable = reachable;
     _setAvailability(
       reachable,
       error: reachable
@@ -134,6 +141,13 @@ class LanConnectivityService extends ChangeNotifier {
           : 'POS unreachable at ${ApiConfig.settingInfoUri()}',
     );
     return reachable;
+  }
+
+  Future<void> _refreshPosAvailability() async {
+    final bool ok = await _probePos();
+    if (ok == _posAvailable) return;
+    _posAvailable = ok;
+    notifyListeners();
   }
 
   Future<bool> _probePos() async {
@@ -149,7 +163,7 @@ class LanConnectivityService extends ChangeNotifier {
           .timeout(_probeTimeout);
       return response.statusCode >= 200 && response.statusCode < 500;
     } catch (error) {
-      debugPrint('LanConnectivityService probe failed: $error');
+      debugPrint('LanConnectivityService POS probe failed: $error');
       return false;
     }
   }

@@ -63,7 +63,7 @@ class _PrintDialogState extends State<PrintDialog> {
       });
   }
 
-  List<Widget> _buildPreviewSlips(StoreSettings settings) {
+  List<Widget> _buildPreviewSlips(StoreSettings settings, int paperWidthMm) {
     if (widget.oneSlipPerTicket && widget.order.tickets.isNotEmpty) {
       final List<TicketRecord> tickets = _orderedTickets;
       return <Widget>[
@@ -75,6 +75,7 @@ class _PrintDialogState extends State<PrintDialog> {
             tokenNo: tickets[i].sequenceNo > 0
                 ? tickets[i].sequenceNo
                 : i + 1,
+            paperWidthMm: paperWidthMm,
             lines: <CompactReceiptLine>[
               CompactReceiptLine(
                 title: tickets[i].rideName,
@@ -93,6 +94,7 @@ class _PrintDialogState extends State<PrintDialog> {
         address: '',
         createdAt: widget.order.createdAt,
         tokenNo: 1,
+        paperWidthMm: paperWidthMm,
         lines: widget.order.lines
             .map(
               (OrderLine line) => CompactReceiptLine(
@@ -215,7 +217,8 @@ class _PrintDialogState extends State<PrintDialog> {
     final StoreSettings settings =
         context.watch<StoreSettingsProvider>().settingsOrFallback;
     final PrinterProvider printer = context.watch<PrinterProvider>();
-    final List<Widget> slips = _buildPreviewSlips(settings);
+    final int paperWidthMm = printer.config.paperWidthMm;
+    final List<Widget> slips = _buildPreviewSlips(settings, paperWidthMm);
     final int ticketCount = widget.order.tickets.length;
     final String summary = widget.oneSlipPerTicket && ticketCount > 0
         ? '${settings.storeName} · $_regNo · $ticketCount ticket'
@@ -226,8 +229,8 @@ class _PrintDialogState extends State<PrintDialog> {
     final Size screen = MediaQuery.sizeOf(context);
     final double dialogMaxW = screen.width - 48;
     final double dialogMaxH = screen.height - 48;
-    // Ticket booking: up to 3 slips per row (260 + 10 gap).
-    const double slipW = 260;
+    // Ticket booking: up to 3 slips per row.
+    final double slipW = paperWidthMm >= 80 ? 320 : 220;
     const double slipGap = 10;
     final double gridWidth = widget.oneSlipPerTicket
         ? (slipW * 3) + (slipGap * 2)

@@ -20,7 +20,7 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final DateTime now = DateTime.now();
     final DateTime todayStart = DateTime(now.year, now.month, now.day);
-    final List<OrderRecord> allOrders = controller.orders;
+    final List<OrderRecord> allOrders = controller.allOrders;
     final List<OrderRecord> today = allOrders
         .where((OrderRecord o) => !o.createdAt.isBefore(todayStart))
         .toList();
@@ -690,7 +690,7 @@ class _ProjectsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<OrderRecord> recent = controller.orders.take(6).toList();
+    final List<OrderRecord> recent = controller.allOrders.take(6).toList();
     final int done = recent.length;
 
     return _SoftCard(
@@ -1035,7 +1035,7 @@ class _OrdersOverview extends StatelessWidget {
   Widget build(BuildContext context) {
     final List<_FeedItem> feed = <_FeedItem>[];
 
-    for (final OrderRecord o in controller.orders.take(5)) {
+    for (final OrderRecord o in controller.allOrders.take(5)) {
       feed.add(_FeedItem(
         icon: Icons.shopping_cart_outlined,
         color: const Color(0xFF2196F3),
@@ -1043,7 +1043,7 @@ class _OrdersOverview extends StatelessWidget {
         when: o.createdAt,
       ));
     }
-    for (final c in controller.closings.take(2)) {
+    for (final c in controller.allClosings.take(2)) {
       feed.add(_FeedItem(
         icon: Icons.notifications_none,
         color: const Color(0xFF4CAF50),

@@ -36,6 +36,14 @@ class ApiConfig {
 
   static Uri settingInfoUri() => Uri.parse('$posBaseUrl/mobile/settinginfo');
 
+  /// LAN hub path when paired (`http://192.168.0.100:8787/mobile/...`).
+  static Uri? lanHubUri(String path) {
+    final String? hub = lanHubUrl;
+    if (hub == null || hub.isEmpty) return null;
+    final String p = path.startsWith('/') ? path : '/$path';
+    return Uri.parse('$hub$p');
+  }
+
   /// LAN hub health when paired; otherwise SoftPitch settings probe.
   static Uri healthUri() {
     final String? hub = lanHubUrl;

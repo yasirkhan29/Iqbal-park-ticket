@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -23,18 +24,24 @@ class UserDirectoryProvider extends ChangeNotifier {
   bool _servedFromCache = false;
   String? _error;
 
+  Completer<void>? _loadCompleter;
+
   List<RemoteUser> get users => List<RemoteUser>.unmodifiable(_users);
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
   bool get servedFromCache => _servedFromCache;
   String? get error => _error;
+  bool get canLoginOffline => _users.isNotEmpty;
 
   Future<void> load({bool force = false}) async {
-    if (_isLoading) return;
+    if (_isLoading && _loadCompleter != null) {
+      return _loadCompleter!.future;
+    }
     if (_hasLoaded && !force && _users.isNotEmpty) return;
 
     _isLoading = true;
     _error = null;
+    _loadCompleter = Completer<void>();
     notifyListeners();
 
     final List<RemoteUser> cached = _store.loadUsers();
@@ -48,7 +55,6 @@ class UserDirectoryProvider extends ChangeNotifier {
     }
 
     try {
-      // Staff list always comes from cloud POS, not the LAN hub.
       final List<RemoteUser> fetched = await _service.fetchUsers();
       _users
         ..clear()
@@ -64,15 +70,17 @@ class UserDirectoryProvider extends ChangeNotifier {
       debugPrint('UserDirectoryProvider.load failed: $error');
       debugPrintStack(stackTrace: stackTrace);
       if (_users.isEmpty) {
-        _error = error.toString();
+        _error = _friendlyNetworkError(error);
         _hasLoaded = false;
       } else {
-        _error = 'Using cached users (server unreachable).';
+        _error = 'Using cached users (offline / LAN).';
         _servedFromCache = true;
         _hasLoaded = true;
       }
     } finally {
       _isLoading = false;
+      _loadCompleter?.complete();
+      _loadCompleter = null;
       notifyListeners();
     }
   }
@@ -81,7 +89,11 @@ class UserDirectoryProvider extends ChangeNotifier {
     required String username,
     required String password,
   }) async {
-    await load(force: !_hasLoaded || _users.isEmpty);
+    // Prefer local cache so login works with no internet.
+    // If this PC has no users yet, wait for LAN hub / cloud fetch.
+    if (_users.isEmpty) {
+      await load();
+    }
 
     final String normalizedUsername = username.trim().toLowerCase();
     // Backend stores MD5(plain password). Hash on client, then compare.
@@ -110,4 +122,14 @@ class UserDirectoryProvider extends ChangeNotifier {
       return null;
     }
   }
+}
+
+String _friendlyNetworkError(Object error) {
+  final String raw = error.toString();
+  if (raw.contains('CERTIFICATE_VERIFY_FAILED') ||
+      raw.contains('HandshakeException')) {
+    return 'Could not open a secure connection to the server. '
+        'Check internet, then try SIGN IN again.';
+  }
+  return raw;
 }

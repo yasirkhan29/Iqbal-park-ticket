@@ -327,6 +327,25 @@ class HiveLocalStore {
     return envelope;
   }
 
+  /// Drop older pending rows for the same entity, then enqueue (LAN ingest).
+  Future<SyncEnvelope> replacePending({
+    required SyncEntityType entityType,
+    required String entityId,
+    required Map<String, dynamic> payload,
+  }) async {
+    for (final SyncEnvelope existing in loadOutbox(pendingOnly: true)) {
+      if (existing.entityType == entityType &&
+          existing.entityId == entityId) {
+        await _outbox.delete(existing.id);
+      }
+    }
+    return enqueue(
+      entityType: entityType,
+      entityId: entityId,
+      payload: payload,
+    );
+  }
+
   List<SyncEnvelope> loadOutbox({bool pendingOnly = false}) {
     final List<SyncEnvelope> result = <SyncEnvelope>[];
     for (final dynamic value in _outbox.values) {

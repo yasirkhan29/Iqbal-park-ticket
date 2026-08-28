@@ -18,14 +18,29 @@ import '../reports/report_layout.dart';
 
 /// Settings screen. Read-only for server-driven values; local toggles stay editable.
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, required this.controller});
+  const SettingsScreen({
+    super.key,
+    required this.controller,
+    this.standalone = false,
+  });
   final AppController controller;
+
+  /// Opened from the login screen (own scaffold + back).
+  final bool standalone;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  final TextEditingController _lanHostController = TextEditingController();
+
+  @override
+  void dispose() {
+    _lanHostController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final StoreSettingsProvider settingsProvider =
@@ -36,12 +51,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final String paperLabel =
         printer.config.paperWidthMm == 58 ? '58 mm' : '80 mm';
 
-    return ReportPageBody(
+    final Widget body = ReportPageBody(
       children: <Widget>[
         const ReportPageHeader(
           title: 'Settings',
           subtitle:
-              'Client/Server LAN (computer name), printer options, and ticket format.',
+              'Offline LAN (direct cable IP), printer options, and ticket format.',
           icon: Icons.settings_outlined,
         ),
         _lanRoleCard(lan),
@@ -207,7 +222,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       value: paperLabel,
                       decoration: InputDecoration(
                         labelText: 'Paper Width',
-                        helperText: 'Use 58 mm for standard ticket rolls',
+                        helperText: 'Must match the paper roll in the printer',
                         filled: true,
                         fillColor: AppUi.fillStrong(context),
                         border: OutlineInputBorder(
@@ -363,6 +378,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ],
     );
+
+    if (!widget.standalone) return body;
+
+    return ParkBackground(
+      showImage: false,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('Settings'),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: body,
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _selectedPrinterBanner(PrinterProvider printer) {
@@ -485,9 +522,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const ReportSectionTitle(
             title: 'LAN Role — Client / Server',
             subtitle:
-                'Communicate by computer name (not IP). IPs can change; hostnames stay stable. '
-                'Contingency: set the counter with the Bluetooth printer as LAN Server so other '
-                'PCs keep working when the main network/API is down.',
+                'Works fully offline on a direct Ethernet cable (no router, no internet). '
+                'Set one PC as Server and type its IP on the client — e.g. 192.168.0.100. '
+                'After connect, any staff user already cached on the server can sign in. '
+                'Scan is extra; Windows Firewall must allow TCP 8787 and UDP 8788.',
           ),
           const SizedBox(height: 12),
           SegmentedButton<LanRole>(
@@ -567,7 +605,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text(
-          'This PC is the LAN server. Put this computer name on client machines:',
+          'This PC is the park server. Client sales land here (reports). '
+          'Plug internet into this PC only — it uploads to the online POS. '
+          'After a power cut, keep this app running as Server; clients reconnect by themselves.',
           style: TextStyle(color: AppUi.muted(context), fontSize: 13),
         ),
         const SizedBox(height: 10),
@@ -606,13 +646,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               IconButton(
-                tooltip: 'Copy computer name',
+                tooltip: lan.primaryIpv4.isNotEmpty
+                    ? 'Copy server IP'
+                    : 'Copy computer name',
                 onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: lan.localHostname));
+                  final String copy = lan.primaryIpv4.isNotEmpty
+                      ? lan.primaryIpv4
+                      : lan.localHostname;
+                  await Clipboard.setData(ClipboardData(text: copy));
                   if (!mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('Copied “${lan.localHostname}”'),
+                      content: Text('Copied “$copy”'),
                       duration: const Duration(seconds: 2),
                     ),
                   );
@@ -622,9 +667,57 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ),
+        if (lan.localIpv4Addresses.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 10),
+          Text(
+            'LAN IP (give this to clients)',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppUi.ink(context),
+            ),
+          ),
+          const SizedBox(height: 6),
+          ...lan.localIpv4Addresses.map(
+            (String ip) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  color: AppUi.fill(context),
+                  border: Border.all(color: AppUi.border(context)),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    const Icon(Icons.lan_outlined, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        ip,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      'TCP ${LanConstants.httpPort}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppUi.muted(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         Text(
-          'Clients discover this name automatically on the LAN. Windows firewall must allow ports ${LanConstants.httpPort} (TCP) and ${LanConstants.discoveryPort} (UDP).',
+          'Windows firewall must allow TCP ${LanConstants.httpPort} and UDP ${LanConstants.discoveryPort}. '
+          'On a two-PC cable, Scan may find nothing — clients should type the IP above.',
           style: TextStyle(fontSize: 11, color: AppUi.muted(context)),
         ),
       ],
@@ -635,20 +728,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        Text(
+          'Connect once with the server IP (example 192.168.0.100). Pairing is saved — after a power cut this PC reconnects automatically. You do not need to scan again. Tickets stay on this PC and also copy to the server PC for reports.',
+          style: TextStyle(color: AppUi.muted(context), fontSize: 13),
+        ),
+        const SizedBox(height: 10),
         Row(
           children: <Widget>[
             Expanded(
-              child: Text(
-                'Scan the LAN for ParkPass servers (by computer name).',
-                style: TextStyle(color: AppUi.muted(context), fontSize: 13),
+              child: TextField(
+                controller: _lanHostController,
+                keyboardType: TextInputType.text,
+                decoration: InputDecoration(
+                  labelText: 'Server IP or computer name',
+                  hintText: '192.168.0.100',
+                  filled: true,
+                  fillColor: AppUi.fillStrong(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onSubmitted: (String value) => lan.connectByAddress(value),
               ),
             ),
-            FilledButton.icon(
-              onPressed: lan.isScanning ? null : () => lan.scanForServers(),
-              icon: const Icon(Icons.radar),
-              label: Text(lan.isScanning ? 'Scanning…' : 'Scan LAN'),
+            const SizedBox(width: 8),
+            FilledButton(
+              onPressed: lan.status == LanConnectionStatus.connecting
+                  ? null
+                  : () => lan.connectByAddress(_lanHostController.text),
+              child: const Text('Connect'),
             ),
           ],
+        ),
+        const SizedBox(height: 10),
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton.tonalIcon(
+            onPressed: lan.isScanning ? null : () => lan.scanForServers(),
+            icon: const Icon(Icons.radar),
+            label: Text(lan.isScanning ? 'Scanning…' : 'Scan LAN'),
+          ),
         ),
         if (lan.pairedServer != null) ...<Widget>[
           const SizedBox(height: 12),
@@ -715,9 +834,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     color: AppUi.muted(context),
                   ),
                 ),
+                if (s.replyFromIp != null && s.replyFromIp!.isNotEmpty)
+                  Text(
+                    'IP ${s.replyFromIp}:${s.httpPort}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppUi.ink(context),
+                    ),
+                  ),
                 if (waiting)
                   Text(
-                    'Pairing saved on this PC — only the server needs to be on.',
+                    'Pairing saved — waiting for the server PC. Do not scan again.',
                     style: TextStyle(
                       fontSize: 11,
                       color: AppUi.muted(context),

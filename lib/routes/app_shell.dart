@@ -124,14 +124,31 @@ class _AppShellState extends State<AppShell> {
                   child: Padding(
                     padding: EdgeInsets.all(phone ? 8 : 12),
                     child: Stack(
+                      clipBehavior: Clip.hardEdge,
                       children: <Widget>[
-                        Positioned.fill(
-                          child: Padding(
-                            padding: EdgeInsets.only(top: phone ? 54 : 60),
-                            child: _buildContent(compact: compact),
-                          ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            if (!_menuVisible)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  right: phone ? 8 : 12,
+                                  bottom: 8,
+                                ),
+                                child: _buildTopBar(
+                                  phone: phone,
+                                  sectionTitle: sectionTitle,
+                                  sectionIcon: sectionIcon,
+                                  reportBridge: reportBridge,
+                                ),
+                              ),
+                            Expanded(
+                              child: ClipRect(
+                                child: _buildContent(compact: compact),
+                              ),
+                            ),
+                          ],
                         ),
-                        // Tap outside drawer to close — no grey sheet.
                         if (_menuVisible)
                           Positioned(
                             left: menuWidth,
@@ -152,7 +169,8 @@ class _AppShellState extends State<AppShell> {
                           bottom: 0,
                           child: SizedBox(
                             width: menuWidth,
-                            child: AppSideMenuPanel(
+                            child: ClipRect(
+                              child: AppSideMenuPanel(
                               current: controller.section,
                               operatorName: controller.operatorName,
                               branchName: controller.currentBranch.name,
@@ -168,179 +186,9 @@ class _AppShellState extends State<AppShell> {
                               },
                               onToggleTheme: controller.toggleThemeMode,
                             ),
-                          ),
-                        ),
-                        if (!_menuVisible)
-                          Positioned(
-                            top: 0,
-                            left: 0,
-                            right: 0,
-                            child: Padding(
-                              padding: EdgeInsets.only(right: phone ? 8 : 12),
-                              child: Row(
-                                children: <Widget>[
-                                  _MenuToggleButton(
-                                    visible: false,
-                                    onPressed: _toggleMenu,
-                                    phone: phone,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Icon(
-                                    sectionIcon,
-                                    color: AppUi.accent,
-                                    size: phone ? 22 : 24,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      sectionTitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: phone ? 18 : 20,
-                                        fontWeight: FontWeight.w800,
-                                        color: AppUi.ink(context),
-                                      ),
-                                    ),
-                                  ),
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      if (controller.section ==
-                                          AppSection.items)
-                                        IconButton(
-                                          tooltip: _itemsShowFilters
-                                              ? 'Hide filters'
-                                              : 'Show filters',
-                                          onPressed: () => setState(
-                                            () => _itemsShowFilters =
-                                                !_itemsShowFilters,
-                                          ),
-                                          icon: Icon(
-                                            _itemsShowFilters
-                                                ? Icons.filter_alt
-                                                : Icons.filter_alt_outlined,
-                                            color: _itemsShowFilters
-                                                ? AppUi.accent
-                                                : AppUi.muted(context),
-                                          ),
-                                        ),
-                                      if (_isReportSection &&
-                                          reportBridge.supportsFilters)
-                                        IconButton(
-                                          tooltip: reportBridge.showFilters
-                                              ? 'Hide filters'
-                                              : 'Show filters',
-                                          onPressed: reportBridge.toggleFilters,
-                                          icon: Icon(
-                                            reportBridge.showFilters
-                                                ? Icons.filter_alt
-                                                : Icons.filter_alt_outlined,
-                                            color: reportBridge.showFilters
-                                                ? AppUi.accent
-                                                : AppUi.muted(context),
-                                          ),
-                                        ),
-                                      if (_isReportSection)
-                                        PopupMenuButton<String>(
-                                          tooltip: 'Generate / Export',
-                                          enabled: reportBridge.hasExport &&
-                                              !reportBridge.busy,
-                                          offset: const Offset(0, 40),
-                                          onSelected: reportBridge.runAction,
-                                          itemBuilder: (BuildContext context) =>
-                                              const <PopupMenuEntry<String>>[
-                                            PopupMenuItem<String>(
-                                              value: 'generate',
-                                              child: ListTile(
-                                                dense: true,
-                                                contentPadding: EdgeInsets.zero,
-                                                leading: Icon(
-                                                  Icons.auto_awesome_outlined,
-                                                ),
-                                                title: Text('Generate Report'),
-                                              ),
-                                            ),
-                                            PopupMenuDivider(),
-                                            PopupMenuItem<String>(
-                                              value: 'print',
-                                              child: ListTile(
-                                                dense: true,
-                                                contentPadding: EdgeInsets.zero,
-                                                leading:
-                                                    Icon(Icons.print_outlined),
-                                                title: Text('Print'),
-                                              ),
-                                            ),
-                                            PopupMenuItem<String>(
-                                              value: 'pdf',
-                                              child: ListTile(
-                                                dense: true,
-                                                contentPadding: EdgeInsets.zero,
-                                                leading: Icon(
-                                                  Icons.picture_as_pdf_outlined,
-                                                ),
-                                                title: Text('PDF'),
-                                              ),
-                                            ),
-                                            PopupMenuItem<String>(
-                                              value: 'excel',
-                                              child: ListTile(
-                                                dense: true,
-                                                contentPadding: EdgeInsets.zero,
-                                                leading: Icon(
-                                                  Icons.grid_on_outlined,
-                                                ),
-                                                title: Text('Excel'),
-                                              ),
-                                            ),
-                                            PopupMenuItem<String>(
-                                              value: 'share',
-                                              child: ListTile(
-                                                dense: true,
-                                                contentPadding: EdgeInsets.zero,
-                                                leading:
-                                                    Icon(Icons.share_outlined),
-                                                title: Text('Share'),
-                                              ),
-                                            ),
-                                          ],
-                                          child: Padding(
-                                            padding: const EdgeInsets.all(8),
-                                            child: reportBridge.busy
-                                                ? const SizedBox(
-                                                    width: 22,
-                                                    height: 22,
-                                                    child:
-                                                        CircularProgressIndicator(
-                                                      strokeWidth: 2,
-                                                    ),
-                                                  )
-                                                : Icon(
-                                                    Icons.description_outlined,
-                                                    color: AppUi.ink(context),
-                                                  ),
-                                          ),
-                                        ),
-                                      if (controller.section ==
-                                          AppSection.reports)
-                                        IconButton(
-                                          tooltip: 'Add Report',
-                                          onPressed: reportBridge.hasAddReport
-                                              ? reportBridge.addReport
-                                              : null,
-                                          icon: Icon(
-                                            Icons.note_add_outlined,
-                                            color: AppUi.ink(context),
-                                          ),
-                                        ),
-                                      const LanSyncBadge(),
-                                    ],
-                                  ),
-                                ],
-                              ),
                             ),
                           ),
+                        ),
                       ],
                     ),
                   ),
@@ -350,6 +198,171 @@ class _AppShellState extends State<AppShell> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildTopBar({
+    required bool phone,
+    required String sectionTitle,
+    required IconData sectionIcon,
+    required ReportShellBridge reportBridge,
+  }) {
+    return Row(
+      children: <Widget>[
+        _MenuToggleButton(
+          visible: false,
+          onPressed: _toggleMenu,
+          phone: phone,
+        ),
+        const SizedBox(width: 12),
+        Icon(
+          sectionIcon,
+          color: AppUi.accent,
+          size: phone ? 22 : 24,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            sectionTitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: phone ? 18 : 20,
+              fontWeight: FontWeight.w800,
+              color: AppUi.ink(context),
+            ),
+          ),
+        ),
+        Flexible(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (controller.section == AppSection.items)
+                    IconButton(
+                      tooltip: _itemsShowFilters
+                          ? 'Hide filters'
+                          : 'Show filters',
+                      onPressed: () => setState(
+                        () => _itemsShowFilters = !_itemsShowFilters,
+                      ),
+                      icon: Icon(
+                        _itemsShowFilters
+                            ? Icons.filter_alt
+                            : Icons.filter_alt_outlined,
+                        color: _itemsShowFilters
+                            ? AppUi.accent
+                            : AppUi.muted(context),
+                      ),
+                    ),
+                  if (_isReportSection && reportBridge.supportsFilters)
+                    IconButton(
+                      tooltip: reportBridge.showFilters
+                          ? 'Hide filters'
+                          : 'Show filters',
+                      onPressed: reportBridge.toggleFilters,
+                      icon: Icon(
+                        reportBridge.showFilters
+                            ? Icons.filter_alt
+                            : Icons.filter_alt_outlined,
+                        color: reportBridge.showFilters
+                            ? AppUi.accent
+                            : AppUi.muted(context),
+                      ),
+                    ),
+                  if (_isReportSection)
+                    PopupMenuButton<String>(
+                      tooltip: 'Generate / Export',
+                      enabled:
+                          reportBridge.hasExport && !reportBridge.busy,
+                      offset: const Offset(0, 40),
+                      onSelected: reportBridge.runAction,
+                      itemBuilder: (BuildContext context) =>
+                          const <PopupMenuEntry<String>>[
+                        PopupMenuItem<String>(
+                          value: 'generate',
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.auto_awesome_outlined),
+                            title: Text('Generate Report'),
+                          ),
+                        ),
+                        PopupMenuDivider(),
+                        PopupMenuItem<String>(
+                          value: 'print',
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.print_outlined),
+                            title: Text('Print'),
+                          ),
+                        ),
+                        PopupMenuItem<String>(
+                          value: 'pdf',
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.picture_as_pdf_outlined),
+                            title: Text('PDF'),
+                          ),
+                        ),
+                        PopupMenuItem<String>(
+                          value: 'excel',
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.grid_on_outlined),
+                            title: Text('Excel'),
+                          ),
+                        ),
+                        PopupMenuItem<String>(
+                          value: 'share',
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.share_outlined),
+                            title: Text('Share'),
+                          ),
+                        ),
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: reportBridge.busy
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Icon(
+                                Icons.description_outlined,
+                                color: AppUi.ink(context),
+                              ),
+                      ),
+                    ),
+                  if (controller.section == AppSection.reports)
+                    IconButton(
+                      tooltip: 'Add Report',
+                      onPressed: reportBridge.hasAddReport
+                          ? reportBridge.addReport
+                          : null,
+                      icon: Icon(
+                        Icons.note_add_outlined,
+                        color: AppUi.ink(context),
+                      ),
+                    ),
+                  const LanSyncBadge(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

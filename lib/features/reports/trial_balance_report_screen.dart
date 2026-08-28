@@ -48,7 +48,7 @@ class _TrialBalanceReportScreenState extends State<TrialBalanceReportScreen> {
       );
 
   List<OrderRecord> get _orders {
-    return widget.controller.orders.where((OrderRecord o) {
+    return widget.controller.allOrders.where((OrderRecord o) {
       if (o.createdAt.isBefore(_from) || o.createdAt.isAfter(_to)) return false;
       if (_filters.branchId != null && o.branchId != _filters.branchId) {
         return false;

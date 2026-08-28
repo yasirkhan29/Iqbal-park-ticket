@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../../models/denomination.dart';
 import '../../models/food_menu_item.dart';
 import '../config/api_config.dart';
+import '../network/pos_get.dart';
 
 class RemoteSavedOrder {
   const RemoteSavedOrder({
@@ -35,12 +36,10 @@ class FoodOrderApiService {
   final http.Client _client;
 
   Future<List<FoodMenuItem>> fetchFoodItems() async {
-    final http.Response response = await _client.get(
-      ApiConfig.foodListUri(),
-      headers: const <String, String>{
-        'X-API-KEY': ApiConfig.apiKeyHeader,
-        'Accept': 'application/json',
-      },
+    final http.Response response = await posOrHubGet(
+      _client,
+      hubPath: '/mobile/foodlist',
+      cloudUri: ApiConfig.foodListUri(),
     );
 
     if (response.statusCode < 200 || response.statusCode >= 300) {

@@ -47,7 +47,7 @@ class _TicketReturnReportScreenState extends State<TicketReturnReportScreen> {
     );
 
     final List<_ReturnRow> rows = <_ReturnRow>[];
-    for (final OrderRecord o in widget.controller.orders) {
+    for (final OrderRecord o in widget.controller.allOrders) {
       if (o.createdAt.isBefore(from) || o.createdAt.isAfter(to)) continue;
       if (_filters.branchId != null && o.branchId != _filters.branchId) {
         continue;

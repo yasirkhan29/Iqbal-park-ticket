@@ -12,13 +12,17 @@ class DiscoveredServer {
     Map<String, dynamic> json, {
     String? replyFromIp,
   }) {
+    final String advertisedIp = (json['ipv4'] ?? '').toString().trim();
+    final String? ip = (replyFromIp != null && replyFromIp.trim().isNotEmpty)
+        ? replyFromIp.trim()
+        : (advertisedIp.isEmpty ? null : advertisedIp);
     return DiscoveredServer(
       hostname: (json['hostname'] ?? '').toString().trim(),
       httpPort: int.tryParse((json['httpPort'] ?? '8787').toString()) ?? 8787,
       displayName: (json['displayName'] ?? json['hostname'] ?? 'ParkPass Server')
           .toString()
           .trim(),
-      replyFromIp: replyFromIp,
+      replyFromIp: ip,
     );
   }
 
@@ -28,11 +32,15 @@ class DiscoveredServer {
   final String? replyFromIp;
   final bool connected;
 
-  String get baseUrl => 'http://$hostname:$httpPort';
+  String get baseUrl => 'http://$connectHost:$httpPort';
 
-  /// Prefer computer name; fall back to IP only if hostname empty.
-  String get connectHost =>
-      hostname.isNotEmpty ? hostname : (replyFromIp ?? '');
+  /// Prefer IPv4 for TCP (works on a direct cable with no DNS). Hostname is
+  /// display-only unless no IP was seen.
+  String get connectHost {
+    final String? ip = replyFromIp?.trim();
+    if (ip != null && ip.isNotEmpty) return ip;
+    return hostname;
+  }
 
   DiscoveredServer copyWith({
     bool? connected,

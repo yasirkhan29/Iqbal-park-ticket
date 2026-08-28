@@ -4,6 +4,7 @@ import 'package:provider/single_child_widget.dart';
 
 import 'core/config/api_config.dart';
 import 'core/local/hive_database.dart';
+import 'core/network/install_http_overrides.dart';
 import 'core/services/hive_local_store.dart';
 import 'core/services/lan_connectivity_service.dart';
 import 'core/services/sync_service.dart';
@@ -23,6 +24,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await HiveDatabase.init();
   ApiConfig.loadFromHive();
+  installPosHttpOverrides();
   runApp(const MyApp());
 }
 
@@ -54,7 +56,7 @@ class _MyAppState extends State<MyApp> {
     _reportShellBridge = ReportShellBridge();
     _store = HiveLocalStore();
     _connectivity = LanConnectivityService();
-    _lanNetwork = LanNetworkProvider();
+    _lanNetwork = LanNetworkProvider(store: _store);
     _connectivity.attachLanNetwork(_lanNetwork);
     _syncService = SyncService(
       store: _store,
@@ -64,6 +66,8 @@ class _MyAppState extends State<MyApp> {
       store: _store,
       syncService: _syncService,
     );
+    _lanNetwork.attachIngestHandler(_controller.ingestFromLan);
+    _syncService.attachLanNetwork(_lanNetwork);
     _foodOrderProvider = FoodOrderProvider(
       store: _store,
       connectivity: _connectivity,

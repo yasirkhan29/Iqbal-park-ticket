@@ -3,10 +3,14 @@ import 'package:provider/provider.dart';
 
 import '../../core/widgets/glass_button.dart';
 import '../../core/widgets/shared_widgets.dart';
+import '../../models/lan_role.dart';
 import '../../models/staff_user.dart';
 import '../../models/store_settings.dart';
+import '../../providers/app_controller.dart';
+import '../../providers/lan_network_provider.dart';
 import '../../providers/store_settings_provider.dart';
 import '../../providers/user_directory_provider.dart';
+import '../settings/settings_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
@@ -27,9 +31,11 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _user = TextEditingController();
   final TextEditingController _pass = TextEditingController();
+  final TextEditingController _lanIp = TextEditingController();
   String? _errorText;
   bool _obscure = true;
   bool _loading = false;
+  bool _lanConnecting = false;
 
   @override
   void initState() {
@@ -45,7 +51,58 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _user.dispose();
     _pass.dispose();
+    _lanIp.dispose();
     super.dispose();
+  }
+
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (BuildContext _) => SettingsScreen(
+          controller: context.read<AppController>(),
+          standalone: true,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await context.read<UserDirectoryProvider>().load(force: true);
+    if (!mounted) return;
+    await context.read<StoreSettingsProvider>().load(force: true);
+  }
+
+  Future<void> _connectLan() async {
+    if (_lanConnecting) return;
+    final String ip = _lanIp.text.trim();
+    if (ip.isEmpty) {
+      setState(() => _errorText = 'Enter the server IP, e.g. 192.168.0.100');
+      return;
+    }
+    setState(() {
+      _errorText = null;
+      _lanConnecting = true;
+    });
+    try {
+      final LanNetworkProvider lan = context.read<LanNetworkProvider>();
+      final UserDirectoryProvider users =
+          context.read<UserDirectoryProvider>();
+      final StoreSettingsProvider settings =
+          context.read<StoreSettingsProvider>();
+      if (!lan.isClient) {
+        await lan.setRole(LanRole.client);
+      }
+      final bool ok = await lan.connectByAddress(ip);
+      if (!mounted) return;
+      if (ok) {
+        await users.load(force: true);
+        await settings.load(force: true);
+      } else {
+        setState(() {
+          _errorText = lan.statusMessage ?? 'Could not reach $ip';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _lanConnecting = false);
+    }
   }
 
   Future<void> _submit() async {
@@ -108,6 +165,22 @@ class _LoginScreenState extends State<LoginScreen> {
         body: SafeArea(
           child: Stack(
             children: <Widget>[
+              Positioned(
+                top: 8,
+                left: 8,
+                child: Material(
+                  color: alpha(Colors.white, 0.88),
+                  borderRadius: BorderRadius.circular(10),
+                  child: IconButton(
+                    onPressed: _openSettings,
+                    tooltip: 'Settings',
+                    icon: Icon(
+                      Icons.settings_outlined,
+                      color: AppUi.ink(context),
+                    ),
+                  ),
+                ),
+              ),
               Positioned(
                 top: 8,
                 right: 8,
@@ -192,6 +265,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                                 () => _obscure = !_obscure,
                                               ),
                                               onSubmit: _submit,
+                                              lanIp: _lanIp,
+                                              lanConnecting: _lanConnecting,
+                                              onConnectLan: _connectLan,
                                             ),
                                           ),
                                         ),
@@ -247,6 +323,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                           () => _obscure = !_obscure,
                                         ),
                                         onSubmit: _submit,
+                                        lanIp: _lanIp,
+                                        lanConnecting: _lanConnecting,
+                                        onConnectLan: _connectLan,
                                       ),
                                     ),
                                   ],
@@ -422,6 +501,9 @@ class _LoginForm extends StatelessWidget {
     required this.usersError,
     required this.onToggleObscure,
     required this.onSubmit,
+    required this.lanIp,
+    required this.lanConnecting,
+    required this.onConnectLan,
   });
 
   final TextEditingController user;
@@ -434,6 +516,9 @@ class _LoginForm extends StatelessWidget {
   final String? usersError;
   final VoidCallback onToggleObscure;
   final VoidCallback onSubmit;
+  final TextEditingController lanIp;
+  final bool lanConnecting;
+  final VoidCallback onConnectLan;
 
   @override
   Widget build(BuildContext context) {
@@ -451,7 +536,7 @@ class _LoginForm extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          'Use any valid user from the live user list to continue.',
+          'No internet needed if users are already saved on this PC, or after you connect to the LAN server in Settings.',
           style: TextStyle(
             color: AppUi.muted(context),
             fontSize: 13,
@@ -526,17 +611,60 @@ class _LoginForm extends StatelessWidget {
         const SizedBox(height: 16),
         Text(
           usersLoading
-              ? 'Loading users from server...'
-              : usersError != null
+              ? 'Loading users...'
+              : usersError != null && usersCount == 0
                   ? usersError!
-                  : '$usersCount live users can sign in.',
+                  : usersCount == 0
+                      ? 'No users yet. Open Settings (top left), set Server/Client, connect by IP, then try again.'
+                      : '$usersCount staff can sign in'
+                          '${usersError != null ? ' (offline cache)' : ''}.',
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: usersError != null
+            color: usersError != null && usersCount == 0
                 ? const Color(0xFFD97706)
                 : AppUi.muted(context),
             fontSize: 12,
           ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Offline LAN (direct cable)',
+          style: TextStyle(
+            color: AppUi.muted(context),
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: TextField(
+                controller: lanIp,
+                style: TextStyle(color: AppUi.ink(context)),
+                decoration: _fieldDecoration(
+                  context,
+                  hint: '192.168.0.100',
+                  icon: Icons.lan_outlined,
+                ),
+                onSubmitted: (_) => onConnectLan(),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 48,
+              child: FilledButton(
+                onPressed: lanConnecting ? null : onConnectLan,
+                child: lanConnecting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Connect'),
+              ),
+            ),
+          ],
         ),
       ],
     );

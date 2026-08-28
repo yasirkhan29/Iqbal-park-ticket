@@ -13,10 +13,14 @@ class ThermalReceiptBuilder {
     return _cachedProfile ??= await CapabilityProfile.load();
   }
 
-  static PaperSize paperSizeFor(int widthMm) => PaperSize.mm58;
+  static bool is80mm(int widthMm) => widthMm >= 80;
 
-  /// Font A columns that still fit a 58 mm roll after the printer dead-zone.
-  static const int _lineChars = 30;
+  static PaperSize paperSizeFor(int widthMm) =>
+      is80mm(widthMm) ? PaperSize.mm80 : PaperSize.mm58;
+
+  /// Font A columns, with a 2-char right margin so prices are not clipped.
+  /// 58 mm = 32 cols native, 80 mm = 48 cols native.
+  static int charsPerLine(int widthMm) => is80mm(widthMm) ? 46 : 30;
 
   static String _fit(String text, int maxChars) {
     final String t = text.trim();
@@ -47,17 +51,18 @@ class ThermalReceiptBuilder {
     required Generator generator,
   }) {
     final List<int> bytes = <int>[];
-    const int lineChars = _lineChars;
+    final bool wide = is80mm(config.paperWidthMm);
+    final int lineChars = charsPerLine(config.paperWidthMm);
+    final PosStyles titleStyle = PosStyles(
+      align: PosAlign.left,
+      bold: true,
+      height: wide ? PosTextSize.size2 : PosTextSize.size1,
+      width: PosTextSize.size1,
+    );
 
     bytes.addAll(generator.reset());
     bytes.addAll(
-      generator.text(
-        _center(slip.storeName, lineChars),
-        styles: const PosStyles(
-          align: PosAlign.left,
-          bold: true,
-        ),
-      ),
+      generator.text(_center(slip.storeName, lineChars), styles: titleStyle),
     );
 
     if (slip.address.trim().isNotEmpty) {
@@ -69,24 +74,37 @@ class ThermalReceiptBuilder {
       );
     }
 
-    if (slip.createdAt != null) {
+    if (slip.createdAt != null && slip.tokenNo != null && wide) {
       bytes.addAll(
         generator.text(
           _center(
-            'Date: ${formatReceiptDateTime(slip.createdAt!)}',
+            'Date: ${formatReceiptDateTime(slip.createdAt!)}'
+            '  Token No: ${slip.tokenNo}',
             lineChars,
           ),
           styles: const PosStyles(align: PosAlign.left, bold: true),
         ),
       );
-    }
-    if (slip.tokenNo != null) {
-      bytes.addAll(
-        generator.text(
-          _center('Token No: ${slip.tokenNo}', lineChars),
-          styles: const PosStyles(align: PosAlign.left, bold: true),
-        ),
-      );
+    } else {
+      if (slip.createdAt != null) {
+        bytes.addAll(
+          generator.text(
+            _center(
+              'Date: ${formatReceiptDateTime(slip.createdAt!)}',
+              lineChars,
+            ),
+            styles: const PosStyles(align: PosAlign.left, bold: true),
+          ),
+        );
+      }
+      if (slip.tokenNo != null) {
+        bytes.addAll(
+          generator.text(
+            _center('Token No: ${slip.tokenNo}', lineChars),
+            styles: const PosStyles(align: PosAlign.left, bold: true),
+          ),
+        );
+      }
     }
 
     bytes.addAll(generator.text('-' * lineChars));
@@ -131,7 +149,7 @@ class ThermalReceiptBuilder {
         styles: const PosStyles(align: PosAlign.left, bold: true),
       ),
     );
-    bytes.addAll(generator.feed(1));
+    bytes.addAll(generator.feed(wide ? 2 : 1));
     if (config.autoCut) {
       bytes.addAll(generator.cut());
     } else {

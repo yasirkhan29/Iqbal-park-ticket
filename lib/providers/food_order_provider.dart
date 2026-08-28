@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/config/api_config.dart';
 import '../core/services/food_order_api_service.dart';
 import '../core/services/hive_local_store.dart';
 import '../core/services/lan_connectivity_service.dart';
@@ -106,15 +107,38 @@ class FoodOrderProvider extends ChangeNotifier {
     }
   }
 
-  /// Offline-first: server when LAN up, otherwise Hive outbox.
+  /// Offline-first: LAN hub when paired, otherwise cloud POS, else Hive outbox.
   Future<FoodOrderSaveResult> saveOrder(Map<String, dynamic> payload) async {
     _isSaving = true;
     notifyListeners();
     try {
-      final bool online =
-          _connectivity.lanAvailable || await _connectivity.checkNow();
+      final bool useLanHub = ApiConfig.lanHubUrl != null &&
+          ApiConfig.lanHubUrl!.isNotEmpty;
 
-      if (online) {
+      if (useLanHub) {
+        String entityId = DateTime.now().microsecondsSinceEpoch.toString();
+        final Object? orders = payload['orders'];
+        if (orders is List && orders.isNotEmpty && orders.first is Map) {
+          entityId = ((orders.first as Map)['marge_order_id'] ?? entityId)
+              .toString();
+        }
+        await _syncService.enqueue(
+          entityType: SyncEntityType.foodOrder,
+          entityId: entityId,
+          payload: payload,
+        );
+        final bool onLan = _connectivity.lanAvailable;
+        return FoodOrderSaveResult(
+          remoteOrders: const <RemoteSavedOrder>[],
+          synced: onLan,
+          queuedOffline: !onLan,
+          localOrderId: entityId,
+        );
+      }
+
+      final bool cloudUp = _connectivity.posAvailable;
+
+      if (cloudUp) {
         try {
           final List<RemoteSavedOrder> saved =
               await _service.saveOrder(payload);

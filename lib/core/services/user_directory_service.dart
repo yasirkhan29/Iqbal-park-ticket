@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../../models/remote_user.dart';
 import '../config/api_config.dart';
+import '../network/pos_get.dart';
 
 class UserDirectoryService {
   UserDirectoryService({http.Client? client}) : _client = client ?? http.Client();
@@ -15,15 +16,11 @@ class UserDirectoryService {
   Future<List<RemoteUser>> fetchUsers() async {
     late final http.Response response;
     try {
-      response = await _client
-          .get(
-            ApiConfig.userListUri(),
-            headers: const <String, String>{
-              'X-API-KEY': ApiConfig.apiKeyHeader,
-              'Accept': 'application/json',
-            },
-          )
-          .timeout(const Duration(seconds: 15));
+      response = await posOrHubGet(
+        _client,
+        hubPath: '/mobile/userlist',
+        cloudUri: ApiConfig.userListUri(),
+      );
     } on TimeoutException {
       throw Exception(
         'POS user list timed out (${ApiConfig.posBaseUrl}). Check internet and try again.',

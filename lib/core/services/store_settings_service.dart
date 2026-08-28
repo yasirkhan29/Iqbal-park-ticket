@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../../models/store_settings.dart';
 import '../config/api_config.dart';
+import '../network/pos_get.dart';
 
 class StoreSettingsService {
   StoreSettingsService({http.Client? client}) : _client = client ?? http.Client();
@@ -11,12 +12,10 @@ class StoreSettingsService {
   final http.Client _client;
 
   Future<StoreSettings> fetchSettings() async {
-    final http.Response response = await _client.get(
-      ApiConfig.settingInfoUri(),
-      headers: const <String, String>{
-        'X-API-KEY': ApiConfig.apiKeyHeader,
-        'Accept': 'application/json',
-      },
+    final http.Response response = await posOrHubGet(
+      _client,
+      hubPath: '/mobile/settinginfo',
+      cloudUri: ApiConfig.settingInfoUri(),
     );
 
     if (response.statusCode < 200 || response.statusCode >= 300) {

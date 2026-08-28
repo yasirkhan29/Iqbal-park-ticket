@@ -51,7 +51,7 @@ class _ProfitLossReportScreenState extends State<ProfitLossReportScreen> {
       );
 
   List<OrderRecord> get _orders {
-    return widget.controller.orders.where((OrderRecord o) {
+    return widget.controller.allOrders.where((OrderRecord o) {
       if (o.createdAt.isBefore(_from) || o.createdAt.isAfter(_to)) return false;
       if (_filters.branchId != null && o.branchId != _filters.branchId) {
         return false;
@@ -77,7 +77,7 @@ class _ProfitLossReportScreenState extends State<ProfitLossReportScreen> {
   }
 
   List<ClosingSession> get _closings {
-    return widget.controller.closings.where((ClosingSession s) {
+    return widget.controller.allClosings.where((ClosingSession s) {
       if (s.closedAt.isBefore(_from) || s.closedAt.isAfter(_to)) return false;
       if (_filters.branchId != null && s.branchId != _filters.branchId) {
         return false;

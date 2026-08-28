@@ -44,7 +44,7 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
       59,
       59,
     );
-    return widget.controller.orders.where((OrderRecord o) {
+    return widget.controller.allOrders.where((OrderRecord o) {
       if (o.createdAt.isBefore(from) || o.createdAt.isAfter(to)) return false;
       if (_filters.branchId != null && o.branchId != _filters.branchId) {
         return false;
@@ -71,7 +71,7 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
       59,
       59,
     );
-    return widget.controller.orders.where((OrderRecord o) {
+    return widget.controller.allOrders.where((OrderRecord o) {
       if (o.createdAt.isBefore(from) || o.createdAt.isAfter(to)) return false;
       if (_filters.branchId != null && o.branchId != _filters.branchId) {
         return false;

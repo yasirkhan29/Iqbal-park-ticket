@@ -47,7 +47,7 @@ class _ClosingReportScreenState extends State<ClosingReportScreen> {
       59,
       59,
     );
-    return controller.closings.where((ClosingSession s) {
+    return controller.allClosings.where((ClosingSession s) {
       return !s.closedAt.isBefore(from) && !s.closedAt.isAfter(to);
     }).toList();
   }
@@ -181,7 +181,7 @@ class _ClosingReportScreenState extends State<ClosingReportScreen> {
   double _expectedFor(ClosingSession s) {
     if (s.saleAmount > 0) return s.saleAmount;
 
-    return controller.orders
+    return controller.allOrders
         .where(
           (OrderRecord o) =>
               o.userId == s.userId &&
@@ -194,7 +194,7 @@ class _ClosingReportScreenState extends State<ClosingReportScreen> {
   (double online, double offline) _onlineOfflineFor(ClosingSession s) {
     double online = 0;
     double offline = 0;
-    for (final OrderRecord o in controller.orders) {
+    for (final OrderRecord o in controller.allOrders) {
       if (o.userId != s.userId) continue;
       if (o.createdAt.isBefore(s.openedAt) || o.createdAt.isAfter(s.closedAt)) {
         continue;

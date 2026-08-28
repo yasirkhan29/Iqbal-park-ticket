@@ -88,6 +88,7 @@ class GlassPane extends StatelessWidget {
         color: AppUi.surface(context),
         border: Border.all(color: AppUi.border(context)),
       ),
+      clipBehavior: Clip.antiAlias,
       child: DefaultTextStyle(
         style: TextStyle(
           color: AppUi.ink(context),

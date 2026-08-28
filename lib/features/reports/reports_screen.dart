@@ -44,7 +44,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       59,
       59,
     );
-    return widget.controller.orders.where((OrderRecord o) {
+    return widget.controller.allOrders.where((OrderRecord o) {
       return !o.createdAt.isBefore(from) && !o.createdAt.isAfter(to);
     }).toList();
   }

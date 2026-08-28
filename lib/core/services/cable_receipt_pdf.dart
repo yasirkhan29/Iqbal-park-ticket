@@ -12,19 +12,22 @@ class CableReceiptPdf {
 
   static String _rs(double value) => formatReceiptMoney(value);
 
-  /// Printable width that fits a 58 mm ticket roll after printer dead-zones.
+  static bool is80mm(int paperWidthMm) => paperWidthMm >= 80;
+
+  /// Printable page width for the selected roll.
   ///
-  /// A full 57/80 mm PDF is scaled or shifted by Windows drivers and clips
-  /// the right edge (prices / token). Keep both paper settings inside 58 mm.
+  /// 58 mm roll → ~48 mm printable (printer dead-zone).
+  /// 80 mm roll → ~72 mm printable (576 dots at 203 dpi).
   static PdfPageFormat formatFor(int paperWidthMm) {
+    final bool wide = is80mm(paperWidthMm);
     return PdfPageFormat(
-      48 * PdfPageFormat.mm,
+      (wide ? 72 : 48) * PdfPageFormat.mm,
       double.infinity,
-      marginAll: 1.2 * PdfPageFormat.mm,
+      marginAll: (wide ? 2.4 : 1.2) * PdfPageFormat.mm,
     );
   }
 
-  static pw.Widget _kvRight(String left, String right, {double size = 8}) {
+  static pw.Widget _kvRight(String left, String right, {required double size}) {
     return pw.Row(
       children: <pw.Widget>[
         pw.Expanded(
@@ -34,7 +37,7 @@ class CableReceiptPdf {
             maxLines: 1,
           ),
         ),
-        pw.SizedBox(width: 4),
+        pw.SizedBox(width: 6),
         pw.Text(
           right,
           style: pw.TextStyle(fontSize: size, fontWeight: pw.FontWeight.bold),
@@ -44,14 +47,28 @@ class CableReceiptPdf {
     );
   }
 
-  static pw.Widget _slipBody(ThermalSlip slip) {
+  static pw.Widget _rule(bool wide) {
+    return pw.Text(
+      wide ? '-' * 42 : '-' * 30,
+      textAlign: pw.TextAlign.center,
+      style: pw.TextStyle(fontSize: wide ? 9 : 7),
+    );
+  }
+
+  static pw.Widget _slipBody(ThermalSlip slip, int paperWidthMm) {
+    final bool wide = is80mm(paperWidthMm);
+    final double titleSize = wide ? 16 : 11;
+    final double bodySize = wide ? 11 : 8;
+    final double metaSize = wide ? 9 : 7.5;
+    final double totalSize = wide ? 13 : 9;
+
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: <pw.Widget>[
         pw.Text(
           slip.storeName,
           style: pw.TextStyle(
-            fontSize: 11,
+            fontSize: titleSize,
             fontWeight: pw.FontWeight.bold,
           ),
           textAlign: pw.TextAlign.center,
@@ -60,14 +77,14 @@ class CableReceiptPdf {
         if (slip.address.trim().isNotEmpty)
           pw.Text(
             slip.address.trim(),
-            style: const pw.TextStyle(fontSize: 8),
+            style: pw.TextStyle(fontSize: bodySize),
             textAlign: pw.TextAlign.center,
             maxLines: 2,
           ),
         if (slip.createdAt != null)
           pw.Text(
             'Date: ${formatReceiptDateTime(slip.createdAt!)}',
-            style: const pw.TextStyle(fontSize: 7.5),
+            style: pw.TextStyle(fontSize: metaSize),
             textAlign: pw.TextAlign.center,
             maxLines: 2,
           ),
@@ -75,46 +92,34 @@ class CableReceiptPdf {
           pw.Text(
             'Token No: ${slip.tokenNo}',
             style: pw.TextStyle(
-              fontSize: 8,
+              fontSize: wide ? 11 : 8,
               fontWeight: pw.FontWeight.bold,
             ),
             textAlign: pw.TextAlign.center,
           ),
-        pw.Text(
-          '------------------------------',
-          textAlign: pw.TextAlign.center,
-          style: const pw.TextStyle(fontSize: 7),
-        ),
-        _kvRight('Item', 'Total', size: 8),
-        pw.Text(
-          '------------------------------',
-          textAlign: pw.TextAlign.center,
-          style: const pw.TextStyle(fontSize: 7),
-        ),
+        _rule(wide),
+        _kvRight('Item', 'Total', size: bodySize),
+        _rule(wide),
         for (final ThermalSlipLine line in slip.lines) ...<pw.Widget>[
           pw.Text(
             compactSlipTitle(line.title),
-            style: const pw.TextStyle(fontSize: 8),
+            style: pw.TextStyle(fontSize: bodySize),
             maxLines: 2,
           ),
           _kvRight(
             compactSlipQtyPrice(line.unitPrice, line.quantity),
             _rs(line.lineTotal),
-            size: 8,
+            size: bodySize,
           ),
-          pw.Text(
-            '------------------------------',
-            textAlign: pw.TextAlign.center,
-            style: const pw.TextStyle(fontSize: 7),
-          ),
+          _rule(wide),
         ],
-        _kvRight('Grand Total', _rs(slip.total), size: 9),
-        pw.SizedBox(height: 2),
+        _kvRight('Grand Total', _rs(slip.total), size: totalSize),
+        pw.SizedBox(height: wide ? 4 : 2),
         pw.Text(
           'No Refund No Exchange',
           textAlign: pw.TextAlign.center,
           style: pw.TextStyle(
-            fontSize: 7.5,
+            fontSize: metaSize,
             fontWeight: pw.FontWeight.bold,
           ),
         ),
@@ -135,12 +140,15 @@ class CableReceiptPdf {
   }) async {
     final PdfPageFormat format = formatFor(config.paperWidthMm);
     final pw.Document pdf = pw.Document();
+    final pw.EdgeInsets margin = is80mm(config.paperWidthMm)
+        ? const pw.EdgeInsets.fromLTRB(4, 6, 4, 6)
+        : const pw.EdgeInsets.fromLTRB(2, 3, 2, 3);
     for (final ThermalSlip slip in slips) {
       pdf.addPage(
         pw.Page(
           pageFormat: format,
-          margin: const pw.EdgeInsets.fromLTRB(2, 3, 2, 3),
-          build: (pw.Context ctx) => _slipBody(slip),
+          margin: margin,
+          build: (pw.Context ctx) => _slipBody(slip, config.paperWidthMm),
         ),
       );
     }

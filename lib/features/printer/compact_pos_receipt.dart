@@ -32,6 +32,7 @@ class CompactPosReceipt extends StatelessWidget {
     this.createdAt,
     this.tokenNo,
     this.lines = const <CompactReceiptLine>[],
+    this.paperWidthMm = 58,
   });
 
   final String storeName;
@@ -43,21 +44,26 @@ class CompactPosReceipt extends StatelessWidget {
   final List<CompactReceiptLine> lines;
   final double total;
 
+  /// 58 or 80 — preview width follows the printer paper setting.
+  final int paperWidthMm;
+
+  bool get _wide => paperWidthMm >= 80;
+
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 260,
-      padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
+      width: _wide ? 320 : 220,
+      padding: EdgeInsets.fromLTRB(_wide ? 8 : 4, 4, _wide ? 8 : 4, 4),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(4),
         border: Border.all(color: Colors.black26),
       ),
       child: DefaultTextStyle(
-        style: const TextStyle(
+        style: TextStyle(
           color: Colors.black,
-          fontSize: 11,
-          height: 1.0,
+          fontSize: _wide ? 13 : 11,
+          height: 1.05,
           fontFamily: 'serif',
         ),
         child: Column(
@@ -67,9 +73,9 @@ class CompactPosReceipt extends StatelessWidget {
             Text(
               storeName,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.w800,
-                fontSize: 16,
+                fontSize: _wide ? 18 : 14,
                 height: 1.0,
               ),
             ),
