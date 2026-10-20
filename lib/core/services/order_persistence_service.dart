@@ -121,6 +121,9 @@ class OrderPersistenceService {
             status.name == (json['status'] ?? '').toString(),
         orElse: () => TicketStatus.valid,
       ),
+      branchId: (json['branchId'] ?? '').toString(),
+      sequenceNo:
+          int.tryParse((json['sequenceNo'] ?? '0').toString()) ?? 0,
     );
   }
 
@@ -129,6 +132,8 @@ class OrderPersistenceService {
       'ticketId': ticket.ticketId,
       'rideName': ticket.rideName,
       'visitorNumber': ticket.visitorNumber,
+      'branchId': ticket.branchId,
+      'sequenceNo': ticket.sequenceNo,
       'kind': ticket.kind.name,
       'date': ticket.date.toIso8601String(),
       'timeSlot': ticket.timeSlot,

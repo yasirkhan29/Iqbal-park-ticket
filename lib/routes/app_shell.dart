@@ -126,6 +126,7 @@ class _AppShellState extends State<AppShell> {
                     child: Stack(
                       clipBehavior: Clip.hardEdge,
                       children: <Widget>[
+                        const SyncOnlineSnackListener(),
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[

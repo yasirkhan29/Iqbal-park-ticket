@@ -61,16 +61,19 @@ class LanSyncBadge extends StatelessWidget {
         onTap: () async {
           await network.recheckConnection();
           await lanLink.checkNow();
-          if (lanLink.lanAvailable) {
-            await sync.syncPending();
-          }
+          await sync.syncPending();
           if (!context.mounted) return;
+          final bool sent = sync.lastBatchSent > 0 && sync.pendingCount == 0;
           showGlassSnackBar(
             context,
-            network.statusMessage ??
-                (lanLink.lanAvailable
-                    ? 'LAN online. Pending: ${sync.pendingCount}'
-                    : 'LAN down — Hive mode. Queued: ${sync.pendingCount}'),
+            lanLink.isOffline
+                ? 'Offline Hive mode. Queued: ${sync.pendingCount}'
+                : sent
+                    ? 'Online ho gaya. Data send ho gaya.'
+                    : sync.pendingCount > 0
+                        ? 'Online ho gaya. Sending ${sync.pendingCount} queued…'
+                        : 'Online ho gaya.',
+            duration: const Duration(seconds: 4),
           );
         },
         borderRadius: BorderRadius.circular(8),
@@ -117,5 +120,101 @@ class LanSyncBadge extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Shows a snackbar when LAN or online POS comes back, and after queued data is sent.
+class SyncOnlineSnackListener extends StatefulWidget {
+  const SyncOnlineSnackListener({super.key});
+
+  @override
+  State<SyncOnlineSnackListener> createState() => _SyncOnlineSnackListenerState();
+}
+
+class _SyncOnlineSnackListenerState extends State<SyncOnlineSnackListener> {
+  bool _bootstrapped = false;
+  bool _hadLan = false;
+  bool _hadPos = false;
+  bool _awaitingSync = false;
+  bool _cameOnline = false;
+  int _seenGen = 0;
+  bool _scheduled = false;
+
+  void _schedule(VoidCallback fn) {
+    if (_scheduled) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      if (!mounted) return;
+      fn();
+    });
+  }
+
+  void _announce({required int sent, required bool lanUp, required bool posUp}) {
+    final String link;
+    if (lanUp && posUp) {
+      link = 'Server aur web online ho gaya.';
+    } else if (lanUp) {
+      link = 'Server online ho gaya.';
+    } else if (posUp) {
+      link = 'Web online ho gaya.';
+    } else {
+      link = 'Online ho gaya.';
+    }
+    final String message = sent > 0 ? '$link Data send ho gaya.' : link;
+    showGlassSnackBar(
+      context,
+      message,
+      duration: const Duration(seconds: 4),
+    );
+  }
+
+  void _evaluate(LanConnectivityService lan, SyncService sync) {
+    final bool lanUp = lan.lanAvailable;
+    final bool posUp = lan.posAvailable;
+
+    if (!_bootstrapped) {
+      _bootstrapped = true;
+      _hadLan = lanUp;
+      _hadPos = posUp;
+      _seenGen = sync.noticeGeneration;
+      return;
+    }
+
+    final bool lanJustUp = lanUp && !_hadLan;
+    final bool posJustUp = posUp && !_hadPos;
+    if (lanJustUp || posJustUp) {
+      _cameOnline = true;
+      if (sync.isSyncing || sync.pendingCount > 0) {
+        _awaitingSync = true;
+      } else {
+        final int sent =
+            sync.noticeGeneration > _seenGen ? sync.lastBatchSent : 0;
+        _seenGen = sync.noticeGeneration;
+        _cameOnline = false;
+        _announce(sent: sent, lanUp: lanJustUp, posUp: posJustUp);
+      }
+    }
+
+    if (_cameOnline && _awaitingSync && !sync.isSyncing) {
+      final int sent =
+          sync.noticeGeneration > _seenGen ? sync.lastBatchSent : 0;
+      _seenGen = sync.noticeGeneration;
+      _awaitingSync = false;
+      _cameOnline = false;
+      _announce(sent: sent, lanUp: lanUp, posUp: posUp);
+    }
+
+    _hadLan = lanUp;
+    _hadPos = posUp;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final LanConnectivityService lan =
+        context.watch<LanConnectivityService>();
+    final SyncService sync = context.watch<SyncService>();
+    _schedule(() => _evaluate(lan, sync));
+    return const SizedBox.shrink();
   }
 }

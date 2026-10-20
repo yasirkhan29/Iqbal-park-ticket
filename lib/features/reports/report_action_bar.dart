@@ -114,93 +114,14 @@ class _ReportActionBarState extends State<ReportActionBar> {
     }
   }
 
-  Future<String?> _promptDescription(String initial) async {
-    final TextEditingController ctrl = TextEditingController(text: initial);
-    try {
-      return showDialog<String>(
-        context: context,
-        barrierDismissible: false,
-        builder: (BuildContext dialogContext) {
-          return Dialog(
-            backgroundColor: Colors.transparent,
-            child: GlassPane(
-              padding: const EdgeInsets.all(18),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Text(
-                      'Report Description',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: AppUi.ink(dialogContext),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Optional description added by user — shown on the report.',
-                      style: TextStyle(color: AppUi.muted(dialogContext)),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: ctrl,
-                      autofocus: true,
-                      maxLines: 3,
-                      style: TextStyle(color: AppUi.ink(dialogContext)),
-                      decoration: InputDecoration(
-                        labelText: 'Description',
-                        labelStyle:
-                            TextStyle(color: AppUi.muted(dialogContext)),
-                        filled: true,
-                        fillColor: AppUi.fill(dialogContext),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide:
-                              BorderSide(color: AppUi.border(dialogContext)),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(
-                            color: AppUi.accent,
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: TextButton(
-                            onPressed: () =>
-                                Navigator.of(dialogContext).pop(),
-                            child: const Text('Cancel'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: () => Navigator.of(dialogContext)
-                                .pop(ctrl.text.trim()),
-                            child: const Text('Continue'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      );
-    } finally {
-      // Delay dispose until after dialog closes.
-      Future<void>.delayed(const Duration(milliseconds: 100), ctrl.dispose);
-    }
+  Future<String?> _promptDescription(String initial) {
+    return showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext dialogContext) {
+        return _ReportDescriptionDialog(initial: initial);
+      },
+    );
   }
 
   Future<String?> _print(ReportDocument doc) async {
@@ -315,4 +236,107 @@ class _ReportActionBarState extends State<ReportActionBar> {
 
   @override
   Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+class _ReportDescriptionDialog extends StatefulWidget {
+  const _ReportDescriptionDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_ReportDescriptionDialog> createState() =>
+      _ReportDescriptionDialogState();
+}
+
+class _ReportDescriptionDialogState extends State<_ReportDescriptionDialog> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initial);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      child: GlassPane(
+        padding: const EdgeInsets.all(18),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  'Report Description',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppUi.ink(context),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Optional description added by user — shown on the report.',
+                  style: TextStyle(color: AppUi.muted(context)),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _ctrl,
+                  autofocus: true,
+                  maxLines: 3,
+                  style: TextStyle(color: AppUi.ink(context)),
+                  decoration: InputDecoration(
+                    labelText: 'Description',
+                    labelStyle: TextStyle(color: AppUi.muted(context)),
+                    filled: true,
+                    fillColor: AppUi.fill(context),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide(color: AppUi.border(context)),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: const BorderSide(
+                        color: AppUi.accent,
+                        width: 1.5,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Cancel'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () =>
+                            Navigator.of(context).pop(_ctrl.text.trim()),
+                        child: const Text('Continue'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

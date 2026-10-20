@@ -90,19 +90,32 @@ class _ParkTicketsScreenState extends State<ParkTicketsScreen> {
 
   bool get _canIssue => _selectedPackage != null && _guestCount > 0;
 
-  void _issueTickets() {
+  Future<void> _issueTickets() async {
     if (!_canIssue) return;
-    final BookingRecord booking = widget.controller.createParkTicketBooking(
-      package: _selectedPackage!,
-      customerName: _customerController.text,
-      adultCount: _adultCount,
-      childCount: _childCount,
-      vipCount: _vipCount,
-      date: _date,
-      timeSlot: _timeSlot,
-      paymentMethod: _paymentMethod,
-      couponCode: _couponController.text,
-    );
+    late final BookingRecord booking;
+    try {
+      booking = await widget.controller.createParkTicketBooking(
+        package: _selectedPackage!,
+        customerName: _customerController.text,
+        adultCount: _adultCount,
+        childCount: _childCount,
+        vipCount: _vipCount,
+        date: _date,
+        timeSlot: _timeSlot,
+        paymentMethod: _paymentMethod,
+        couponCode: _couponController.text,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      showGlassSnackBar(
+        context,
+        error.toString().replaceFirst('Exception: ', ''),
+        error: true,
+        duration: const Duration(seconds: 5),
+      );
+      return;
+    }
+    if (!mounted) return;
     showDialog<void>(
       context: context,
       barrierDismissible: false,

@@ -1,15 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
 import 'core/config/api_config.dart';
+import 'core/config/app_expiry.dart';
 import 'core/local/hive_database.dart';
 import 'core/network/install_http_overrides.dart';
 import 'core/services/hive_local_store.dart';
 import 'core/services/lan_connectivity_service.dart';
 import 'core/services/sync_service.dart';
+import 'core/services/ticket_sequence_service.dart';
 import 'core/theme/app_theme.dart';
+import 'features/auth/app_expired_screen.dart';
 import 'features/auth/login_screen.dart';
+import 'models/remote_user.dart';
 import 'models/staff_user.dart';
 import 'providers/app_controller.dart';
 import 'providers/food_order_provider.dart';
@@ -37,6 +43,7 @@ class MyApp extends StatefulWidget {
 
 class _MyAppState extends State<MyApp> {
   late final HiveLocalStore _store;
+  late final TicketSequenceService _ticketSequence;
   late final LanConnectivityService _connectivity;
   late final LanNetworkProvider _lanNetwork;
   late final SyncService _syncService;
@@ -48,6 +55,8 @@ class _MyAppState extends State<MyApp> {
   late final ReportShellBridge _reportShellBridge;
 
   bool _loggedIn = false;
+  bool _expired = false;
+  Timer? _expiryTimer;
   ThemeMode _themeMode = ThemeMode.light;
 
   @override
@@ -55,8 +64,12 @@ class _MyAppState extends State<MyApp> {
     super.initState();
     _reportShellBridge = ReportShellBridge();
     _store = HiveLocalStore();
+    _ticketSequence = TicketSequenceService(_store);
     _connectivity = LanConnectivityService();
-    _lanNetwork = LanNetworkProvider(store: _store);
+    _lanNetwork = LanNetworkProvider(
+      store: _store,
+      ticketSequence: _ticketSequence,
+    );
     _connectivity.attachLanNetwork(_lanNetwork);
     _syncService = SyncService(
       store: _store,
@@ -65,6 +78,7 @@ class _MyAppState extends State<MyApp> {
     _controller = AppController(
       store: _store,
       syncService: _syncService,
+      ticketSequence: _ticketSequence,
     );
     _lanNetwork.attachIngestHandler(_controller.ingestFromLan);
     _syncService.attachLanNetwork(_lanNetwork);
@@ -78,13 +92,32 @@ class _MyAppState extends State<MyApp> {
       store: _store,
     );
     _printerProvider = PrinterProvider();
+    // Report user filters use the same live staff list as the Users screen.
+    _userDirectoryProvider.addListener(_syncDirectoryUsers);
 
     _loggedIn = _controller.isLoggedIn;
     _themeMode = _controller.themeMode;
     // Only rebuild MaterialApp for login / theme — not for branch/order updates.
     _controller.addListener(_onSessionChanged);
 
+    _expired = AppExpiry.isExpired(_store);
+    _expiryTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => _checkExpiry(),
+    );
+
     _bootstrap();
+  }
+
+  /// Auto-logout and lock the app once the build expiry date is reached.
+  void _checkExpiry() {
+    if (_expired || !AppExpiry.isExpired(_store)) return;
+    _controller.logout(notify: false);
+    if (!mounted) return;
+    setState(() {
+      _expired = true;
+      _loggedIn = false;
+    });
   }
 
   void _onSessionChanged() {
@@ -105,6 +138,14 @@ class _MyAppState extends State<MyApp> {
     });
   }
 
+  void _syncDirectoryUsers() {
+    _controller.setDirectoryUsers(
+      _userDirectoryProvider.users
+          .map((RemoteUser u) => u.toStaffUser(''))
+          .toList(),
+    );
+  }
+
   Future<void> _bootstrap() async {
     await _controller.loadFromHive();
     await _lanNetwork.bootstrap();
@@ -120,7 +161,9 @@ class _MyAppState extends State<MyApp> {
 
   @override
   void dispose() {
+    _expiryTimer?.cancel();
     _controller.removeListener(_onSessionChanged);
+    _userDirectoryProvider.removeListener(_syncDirectoryUsers);
     _foodOrderProvider.dispose();
     _userDirectoryProvider.dispose();
     _storeSettingsProvider.dispose();
@@ -168,7 +211,9 @@ class _MyAppState extends State<MyApp> {
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
         themeMode: _themeMode,
-        home: _loggedIn
+        home: _expired
+            ? const AppExpiredScreen(key: ValueKey<String>('expired'))
+            : _loggedIn
             ? AppShell(
                 key: const ValueKey<String>('app-shell'),
                 controller: _controller,
@@ -188,6 +233,10 @@ class _MyAppState extends State<MyApp> {
   }
 
   void _handleLogin(StaffUser user) {
+    if (AppExpiry.isExpired(_store)) {
+      setState(() => _expired = true);
+      return;
+    }
     _controller.loginStaffUser(user);
   }
 }

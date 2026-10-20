@@ -5,7 +5,7 @@ import '../../models/booking_draft.dart';
 import '../../models/booking_record.dart';
 import '../../models/ride_info.dart';
 import '../../models/ticket_record.dart';
-import '../../providers/app_controller.dart';
+import 'ticket_sequence_service.dart';
 
 class BookingService {
   BookingRecord createBooking({

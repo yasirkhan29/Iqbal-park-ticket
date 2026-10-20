@@ -28,7 +28,7 @@ class UserDirectoryService {
     } on http.ClientException catch (error) {
       if (kIsWeb) {
         throw Exception(
-          'Browser blocked user API request (CORS). Postman works, but web app cannot call this API until the server allows cross-origin requests.',
+          'Browser CORS ne user API block ki. Chrome se login nahi hoga — Windows app chalao, ya neeche LAN IP (192.168.x.x) pe Connect dabao.',
         );
       }
       throw Exception('Users request failed: $error');

@@ -53,6 +53,23 @@ class _PrintDialogState extends State<PrintDialog> {
     return id;
   }
 
+  int _tokenForTickets(List<TicketRecord> tickets, int index) {
+    final int seq = tickets[index].sequenceNo;
+    if (seq > 0) return seq;
+    return index + 1;
+  }
+
+  int _orderToken() {
+    int? smallest;
+    for (final TicketRecord ticket in widget.order.tickets) {
+      if (ticket.sequenceNo < 1) continue;
+      if (smallest == null || ticket.sequenceNo < smallest) {
+        smallest = ticket.sequenceNo;
+      }
+    }
+    return smallest ?? 1;
+  }
+
   List<TicketRecord> get _orderedTickets {
     return List<TicketRecord>.of(widget.order.tickets)
       ..sort((TicketRecord a, TicketRecord b) {
@@ -72,9 +89,7 @@ class _PrintDialogState extends State<PrintDialog> {
             storeName: 'Iqbal Park Ticket',
             address: '',
             createdAt: widget.order.createdAt,
-            tokenNo: tickets[i].sequenceNo > 0
-                ? tickets[i].sequenceNo
-                : i + 1,
+            tokenNo: _tokenForTickets(tickets, i),
             paperWidthMm: paperWidthMm,
             lines: <CompactReceiptLine>[
               CompactReceiptLine(
@@ -93,7 +108,7 @@ class _PrintDialogState extends State<PrintDialog> {
         storeName: 'Iqbal Park Ticket',
         address: '',
         createdAt: widget.order.createdAt,
-        tokenNo: 1,
+        tokenNo: _orderToken(),
         paperWidthMm: paperWidthMm,
         lines: widget.order.lines
             .map(
@@ -117,8 +132,7 @@ class _PrintDialogState extends State<PrintDialog> {
           ThermalSlip(
             storeName: 'Iqbal Park Ticket',
             createdAt: widget.order.createdAt,
-            tokenNo:
-                tickets[i].sequenceNo > 0 ? tickets[i].sequenceNo : i + 1,
+            tokenNo: _tokenForTickets(tickets, i),
             lines: <ThermalSlipLine>[
               ThermalSlipLine(
                 title: tickets[i].rideName,
@@ -135,7 +149,7 @@ class _PrintDialogState extends State<PrintDialog> {
       ThermalSlip(
         storeName: 'Iqbal Park Ticket',
         createdAt: widget.order.createdAt,
-        tokenNo: 1,
+        tokenNo: _orderToken(),
         lines: widget.order.lines
             .map(
               (OrderLine line) => ThermalSlipLine(

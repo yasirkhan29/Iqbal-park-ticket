@@ -54,6 +54,7 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
           o.paymentMethod.label != _filters.paymentLabel) {
         return false;
       }
+      if (!_filters.matchesSource(o.source)) return false;
       return true;
     }).toList();
   }
@@ -77,6 +78,7 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
         return false;
       }
       if (_filters.userId != null && o.userId != _filters.userId) return false;
+      if (!_filters.matchesSource(o.source)) return false;
       return true;
     }).toList();
   }
@@ -236,13 +238,20 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
 
     return ReportPageBody(
       children: <Widget>[
-        const ReportPageHeader(
-          title: 'Summary Report',
+        ReportPageHeader(
+          title: _filters.source == null
+              ? 'Summary Report'
+              : 'Summary Report — ${_filters.sourceScopeLabel}',
           subtitle:
-              'Online vs Offline sales, discount, Cash receipt summary, plus totals by item, category and payment.',
+              'Online vs Offline sales, discount, Cash receipt summary, plus totals by item, category and payment. '
+              'Filter Ticket or Food; print uses the same totals.',
           icon: Icons.pie_chart_outline,
         ),
         ReportDateRangeBar(
+          filters: _filters,
+          onChanged: (ReportFilterState s) => setState(() => _filters = s),
+        ),
+        ReportSourceFilterBar(
           filters: _filters,
           onChanged: (ReportFilterState s) => setState(() => _filters = s),
         ),
@@ -324,7 +333,7 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
         ReportActionBar(
           buildDocument: _buildDocument,
           controller: widget.controller,
-          defaultType: 'Summary',
+          defaultType: _filters.source?.label ?? 'Summary',
           totalAmount: grandTotal,
           totalTickets: grandTickets,
           supportsFilters: true,
@@ -859,8 +868,10 @@ class _SummaryReportScreenState extends State<SummaryReportScreen> {
         orders.where((OrderRecord o) => o.discount > 0).length;
 
     return ReportDocument(
-      title: 'Summary Report',
-      subtitle: _filters.periodLabel,
+      title: _filters.source == null
+          ? 'Summary Report'
+          : 'Summary Report — ${_filters.sourceScopeLabel}',
+      subtitle: '${_filters.periodLabel} · ${_filters.sourceScopeLabel}${_filters.userScopeSuffix}',
       stats: <ReportStat>[
         ReportStat('Total Sales', 'PKR ${grandTotal.toStringAsFixed(0)}'),
         ReportStat('Discount', 'PKR ${discountTotal.toStringAsFixed(0)}'),

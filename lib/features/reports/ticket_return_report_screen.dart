@@ -26,7 +26,6 @@ class TicketReturnReportScreen extends StatefulWidget {
 
 class _TicketReturnReportScreenState extends State<TicketReturnReportScreen> {
   late ReportFilterState _filters;
-  OrderSource? _sourceFilter;
 
   @override
   void initState() {
@@ -53,7 +52,7 @@ class _TicketReturnReportScreenState extends State<TicketReturnReportScreen> {
         continue;
       }
       if (_filters.userId != null && o.userId != _filters.userId) continue;
-      if (_sourceFilter != null && o.source != _sourceFilter) continue;
+      if (!_filters.matchesSource(o.source)) continue;
       if (_filters.paymentLabel != null &&
           o.paymentMethod.label != _filters.paymentLabel) {
         continue;
@@ -94,17 +93,24 @@ class _TicketReturnReportScreenState extends State<TicketReturnReportScreen> {
 
     return ReportPageBody(
       children: <Widget>[
-        const ReportPageHeader(
-          title: 'Ticket Return',
+        ReportPageHeader(
+          title: _filters.source == null
+              ? 'Ticket Return'
+              : 'Ticket Return — ${_filters.sourceScopeLabel}',
           subtitle:
-              'All returned items from Ticket Booking and Food POS (negative qty).',
+              'All returned items from Ticket Booking and Food POS (negative qty). '
+              'Filter Ticket or Food; print uses the same list.',
           icon: Icons.undo_outlined,
         ),
         ReportDateRangeBar(
           filters: _filters,
           onChanged: (ReportFilterState s) => setState(() => _filters = s),
         ),
-        if (showFilters) ...<Widget>[
+        ReportSourceFilterBar(
+          filters: _filters,
+          onChanged: (ReportFilterState s) => setState(() => _filters = s),
+        ),
+        if (showFilters)
           ReportFilterBar(
             filters: _filters,
             onChanged: (ReportFilterState s) => setState(() => _filters = s),
@@ -115,42 +121,6 @@ class _TicketReturnReportScreenState extends State<TicketReturnReportScreen> {
             paymentLabels:
                 PaymentMethod.values.map((PaymentMethod m) => m.label).toList(),
           ),
-          ReportCard(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: <Widget>[
-                Text(
-                  'Source:',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: AppUi.ink(context),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                ChoiceChip(
-                  label: const Text('All'),
-                  selected: _sourceFilter == null,
-                  onSelected: (_) => setState(() => _sourceFilter = null),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: Text(OrderSource.ticketBooking.label),
-                  selected: _sourceFilter == OrderSource.ticketBooking,
-                  onSelected: (_) => setState(
-                    () => _sourceFilter = OrderSource.ticketBooking,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: Text(OrderSource.foodPos.label),
-                  selected: _sourceFilter == OrderSource.foodPos,
-                  onSelected: (_) =>
-                      setState(() => _sourceFilter = OrderSource.foodPos),
-                ),
-              ],
-            ),
-          ),
-        ],
         ReportStatsRow(
           items: <ReportStatItem>[
             ReportStatItem(
@@ -176,7 +146,7 @@ class _TicketReturnReportScreenState extends State<TicketReturnReportScreen> {
         ReportActionBar(
           buildDocument: () => _buildDocument(rows, units, amount),
           controller: widget.controller,
-          defaultType: 'Return',
+          defaultType: _filters.source?.label ?? 'Return',
           totalAmount: amount.abs(),
           totalTickets: units,
           supportsFilters: true,
@@ -314,8 +284,10 @@ class _TicketReturnReportScreenState extends State<TicketReturnReportScreen> {
     double amount,
   ) {
     return ReportDocument(
-      title: 'Ticket Return',
-      subtitle: _filters.periodLabel,
+      title: _filters.source == null
+          ? 'Ticket Return'
+          : 'Ticket Return — ${_filters.sourceScopeLabel}',
+      subtitle: '${_filters.periodLabel} · ${_filters.sourceScopeLabel}${_filters.userScopeSuffix}',
       stats: <ReportStat>[
         ReportStat('Return Lines', '${rows.length}'),
         ReportStat('Units Returned', '$units'),

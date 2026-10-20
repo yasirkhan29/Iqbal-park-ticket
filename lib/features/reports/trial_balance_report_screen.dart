@@ -397,7 +397,7 @@ class _TrialBalanceReportScreenState extends State<TrialBalanceReportScreen> {
     final double difference = data.totalDebit - data.totalCredit;
     return ReportDocument(
       title: 'Trial Balance Report',
-      subtitle: _filters.periodLabel,
+      subtitle: '${_filters.periodLabel}${_filters.userScopeSuffix}',
       stats: <ReportStat>[
         ReportStat('Accounts', '${data.rows.length}'),
         ReportStat('Orders', '${data.orderCount}'),

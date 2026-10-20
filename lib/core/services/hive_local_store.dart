@@ -13,12 +13,15 @@ import '../../models/report_entry.dart';
 import '../../models/ride_info.dart';
 import '../../models/store_settings.dart';
 import '../../models/sync_envelope.dart';
+import '../../models/ticket_record.dart';
 import '../local/entity_serializers.dart';
 import '../local/hive_boxes.dart';
 import '../local/hive_database.dart';
+import '../utils/pakistan_time.dart';
+import 'ticket_sequence_service.dart';
 
 /// Local source of truth. All writes go here first; sync pushes later.
-class HiveLocalStore {
+class HiveLocalStore implements TicketSeedStore {
   HiveLocalStore({Uuid? uuid}) : _uuid = uuid ?? const Uuid();
 
   final Uuid _uuid;
@@ -314,6 +317,8 @@ class HiveLocalStore {
     required SyncEntityType entityType,
     required String entityId,
     required Map<String, dynamic> payload,
+    bool syncedLan = false,
+    bool syncedCloud = false,
   }) async {
     final SyncEnvelope envelope = SyncEnvelope(
       id: _uuid.v4(),
@@ -322,6 +327,8 @@ class HiveLocalStore {
       payload: payload,
       createdAt: DateTime.now().toUtc(),
       status: SyncStatus.pending,
+      syncedLan: syncedLan,
+      syncedCloud: syncedCloud,
     );
     await _outbox.put(envelope.id, envelope.toJson());
     return envelope;
@@ -332,17 +339,38 @@ class HiveLocalStore {
     required SyncEntityType entityType,
     required String entityId,
     required Map<String, dynamic> payload,
+    bool syncedLan = false,
+    bool syncedCloud = false,
   }) async {
-    for (final SyncEnvelope existing in loadOutbox(pendingOnly: true)) {
+    await removePending(entityType: entityType, entityId: entityId);
+    return enqueue(
+      entityType: entityType,
+      entityId: entityId,
+      payload: payload,
+      syncedLan: syncedLan,
+      syncedCloud: syncedCloud,
+    );
+  }
+
+  Future<void> removePending({
+    required SyncEntityType entityType,
+    required String entityId,
+  }) async {
+    for (final SyncEnvelope existing in loadOutbox(pendingOnly: false)) {
       if (existing.entityType == entityType &&
           existing.entityId == entityId) {
         await _outbox.delete(existing.id);
       }
     }
-    return enqueue(
-      entityType: entityType,
-      entityId: entityId,
-      payload: payload,
+  }
+
+  bool hasPending({
+    required SyncEntityType entityType,
+    required String entityId,
+  }) {
+    return loadOutbox(pendingOnly: true).any(
+      (SyncEnvelope e) =>
+          e.entityType == entityType && e.entityId == entityId,
     );
   }
 
@@ -377,13 +405,45 @@ class HiveLocalStore {
 
   // --- Meta / seeds -------------------------------------------------------
 
+  @override
   int readSeed(String key, int fallback) {
     final dynamic value = _meta.get(key);
     return int.tryParse((value ?? fallback).toString()) ?? fallback;
   }
 
+  @override
   Future<void> writeSeed(String key, int value) async {
     await _meta.put(key, value);
+    await _meta.flush();
+  }
+
+  /// Highest printed token for [branchId] on the Pakistan calendar day.
+  int maxTicketSequenceForDate({
+    required String branchId,
+    int? pakistanDateKey,
+  }) {
+    final int today = pakistanDateKey ?? PakistanTime.dateKey();
+    int maxSeq = 0;
+    void consider(TicketRecord ticket) {
+      if (ticket.sequenceNo < 1) return;
+      final String issuedBranch =
+          ticket.branchId.isEmpty ? branchId : ticket.branchId;
+      if (issuedBranch != branchId) return;
+      if (PakistanTime.dateKey(ticket.date) != today) return;
+      if (ticket.sequenceNo > maxSeq) maxSeq = ticket.sequenceNo;
+    }
+
+    for (final OrderRecord order in loadOrders()) {
+      for (final TicketRecord ticket in order.tickets) {
+        consider(ticket);
+      }
+    }
+    for (final BookingRecord booking in loadBookings()) {
+      for (final TicketRecord ticket in booking.tickets) {
+        consider(ticket);
+      }
+    }
+    return maxSeq;
   }
 
   bool get ridesSeeded => _meta.get('rides_seeded') == true;

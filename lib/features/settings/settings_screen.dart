@@ -14,6 +14,7 @@ import '../../providers/app_controller.dart';
 import '../../providers/lan_network_provider.dart';
 import '../../providers/printer_provider.dart';
 import '../../providers/store_settings_provider.dart';
+import '../../providers/user_directory_provider.dart';
 import '../reports/report_layout.dart';
 
 /// Settings screen. Read-only for server-driven values; local toggles stay editable.
@@ -34,11 +35,48 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final TextEditingController _lanHostController = TextEditingController();
+  final TextEditingController _posBaseUrlController = TextEditingController();
+  bool _savingPosUrl = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _posBaseUrlController.text = ApiConfig.posBaseUrl;
+  }
 
   @override
   void dispose() {
     _lanHostController.dispose();
+    _posBaseUrlController.dispose();
     super.dispose();
+  }
+
+  Future<void> _savePosBaseUrl() async {
+    final String raw = _posBaseUrlController.text.trim();
+    if (raw.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a POS Base URL first.')),
+      );
+      return;
+    }
+    setState(() => _savingPosUrl = true);
+    try {
+      await ApiConfig.setPosBaseUrl(raw);
+      _posBaseUrlController.text = ApiConfig.posBaseUrl;
+      if (!mounted) return;
+      await context.read<LanConnectivityService>().checkNow();
+      if (!mounted) return;
+      await context.read<UserDirectoryProvider>().load(force: true);
+      if (!mounted) return;
+      await context.read<StoreSettingsProvider>().load(force: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('POS Base URL saved: ${ApiConfig.posBaseUrl}')),
+      );
+      setState(() {});
+    } finally {
+      if (mounted) setState(() => _savingPosUrl = false);
+    }
   }
 
   @override
@@ -56,9 +94,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const ReportPageHeader(
           title: 'Settings',
           subtitle:
-              'Offline LAN (direct cable IP), printer options, and ticket format.',
+              'POS Base URL, offline LAN (direct cable IP), printer options, and ticket format.',
           icon: Icons.settings_outlined,
         ),
+        _posBaseUrlCard(),
+        const SizedBox(height: 14),
         _lanRoleCard(lan),
         const SizedBox(height: 14),
         LayoutBuilder(
@@ -262,30 +302,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     title: const Text('Dark Mode'),
                     subtitle: const Text('Use dark theme across the app'),
-                  ),
-                  const SizedBox(height: 16),
-                  const ReportSectionTitle(
-                    title: 'POS API (SoftPitch)',
-                    subtitle: 'Cloud / hotel POS host for food & users',
-                  ),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    initialValue: ApiConfig.posBaseUrl,
-                    decoration: InputDecoration(
-                      labelText: 'POS base URL',
-                      hintText: 'https://ticket.pleasureland.com.pk',
-                      filled: true,
-                      fillColor: AppUi.fillStrong(context),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    onFieldSubmitted: (String value) async {
-                      await ApiConfig.setPosBaseUrl(value);
-                      if (!context.mounted) return;
-                      await context.read<LanConnectivityService>().checkNow();
-                      setState(() {});
-                    },
                   ),
                 ],
               ),
@@ -509,6 +525,80 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     : 'Select',
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _posBaseUrlCard() {
+    return ReportCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const ReportSectionTitle(
+            title: 'POS Base URL',
+            subtitle:
+                'Add once. Users, food menu, settings and cloud save all use this host.',
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: TextField(
+                  controller: _posBaseUrlController,
+                  keyboardType: TextInputType.url,
+                  textInputAction: TextInputAction.done,
+                  decoration: InputDecoration(
+                    labelText: 'Base URL',
+                    hintText: ApiConfig.examplePosBaseUrl,
+                    filled: true,
+                    fillColor: AppUi.fillStrong(context),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onSubmitted: (_) => _savePosBaseUrl(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                height: 56,
+                child: FilledButton(
+                  onPressed: _savingPosUrl ? null : _savePosBaseUrl,
+                  child: _savingPosUrl
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Save'),
+                ),
+              ),
+            ],
+          ),
+          if (ApiConfig.hasPosBaseUrl) ...<Widget>[
+            const SizedBox(height: 8),
+            Text(
+              'Active: ${ApiConfig.posBaseUrl}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppUi.muted(context),
+              ),
+            ),
+          ] else ...<Widget>[
+            const SizedBox(height: 8),
+            const Text(
+              'No base URL yet. Save one before login.',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFFD97706),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

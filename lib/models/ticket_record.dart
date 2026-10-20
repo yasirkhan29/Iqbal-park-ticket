@@ -26,7 +26,7 @@ class TicketRecord {
   /// Branch that issued this ticket (for per-branch sequences).
   final String branchId;
 
-  /// Monotonic per-branch sequence number (1, 2, 3…).
+  /// Daily token number for this branch (1, 2, 3…), resets at Pakistan midnight.
   final int sequenceNo;
 
   TicketRecord copyWith({TicketStatus? status}) {

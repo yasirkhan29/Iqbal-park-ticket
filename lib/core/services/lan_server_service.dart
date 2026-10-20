@@ -12,8 +12,10 @@ import '../../models/store_settings.dart';
 import '../../models/sync_envelope.dart';
 import '../config/lan_constants.dart';
 import '../local/entity_serializers.dart';
+import '../utils/pakistan_time.dart';
 import 'hive_local_store.dart';
 import 'hostname_service.dart';
+import 'ticket_sequence_service.dart';
 
 typedef LanIngestHandler = Future<void> Function(
   String kind,
@@ -25,16 +27,35 @@ typedef LanIngestHandler = Future<void> Function(
 /// - HTTP health + cached POS payloads on [LanConstants.httpPort]
 /// - UDP discovery responder advertising computer name **and IPv4**
 /// - POST [LanConstants.ingestPath] so client sales land in this PC's Hive
+/// - POST [LanConstants.allocateTicketsPath] for a shared daily token sequence
 class LanServerService {
-  LanServerService({
+  factory LanServerService({
     HostnameService? hostnameService,
     HiveLocalStore? store,
-    this.displayName = 'Iqbal Park Server',
-  })  : _hostnameService = hostnameService ?? const HostnameService(),
-        _store = store ?? HiveLocalStore();
+    TicketSequenceService? ticketSequence,
+    String displayName = 'Iqbal Park Server',
+  }) {
+    final HiveLocalStore resolvedStore = store ?? HiveLocalStore();
+    return LanServerService._(
+      hostnameService: hostnameService ?? const HostnameService(),
+      store: resolvedStore,
+      ticketSequence: ticketSequence ?? TicketSequenceService(resolvedStore),
+      displayName: displayName,
+    );
+  }
+
+  LanServerService._({
+    required HostnameService hostnameService,
+    required HiveLocalStore store,
+    required TicketSequenceService ticketSequence,
+    required this.displayName,
+  })  : _hostnameService = hostnameService,
+        _store = store,
+        _ticketSequence = ticketSequence;
 
   final HostnameService _hostnameService;
   final HiveLocalStore _store;
+  final TicketSequenceService _ticketSequence;
   final String displayName;
 
   LanIngestHandler? onIngest;
@@ -131,6 +152,12 @@ class LanServerService {
       return;
     }
 
+    if (request.method == 'POST' &&
+        path == LanConstants.allocateTicketsPath) {
+      await _handleAllocateTickets(request);
+      return;
+    }
+
     if (path == '/parkpass/health' || path == '/parkpass/info') {
       await _writeJson(request, 200, <String, dynamic>{
         ...advertisePayload,
@@ -201,6 +228,70 @@ class LanServerService {
 
     request.response.statusCode = 404;
     request.response.write('ParkPass LAN hub');
+  }
+
+  Future<void> _handleAllocateTickets(HttpRequest request) async {
+    final String raw = await utf8.decoder.bind(request).join();
+    if (raw.trim().isEmpty) {
+      await _writeJson(request, 400, <String, dynamic>{
+        'status': 'error',
+        'message': 'Empty allocate body',
+      });
+      return;
+    }
+    final Object decoded = jsonDecode(raw);
+    if (decoded is! Map) {
+      await _writeJson(request, 400, <String, dynamic>{
+        'status': 'error',
+        'message': 'Allocate body must be a JSON object',
+      });
+      return;
+    }
+    final Map<String, dynamic> json = Map<String, dynamic>.from(decoded);
+    final String branchId = (json['branchId'] ?? '').toString().trim();
+    final Object? rawCount = json['count'];
+    final int count = rawCount is int
+        ? rawCount
+        : rawCount is num
+            ? rawCount.round()
+            : int.tryParse((rawCount ?? '').toString()) ?? 0;
+    if (branchId.isEmpty) {
+      await _writeJson(request, 400, <String, dynamic>{
+        'status': 'error',
+        'message': 'branchId is required',
+      });
+      return;
+    }
+    if (count < 1 || count > 500) {
+      await _writeJson(request, 400, <String, dynamic>{
+        'status': 'error',
+        'message': 'count must be between 1 and 500',
+      });
+      return;
+    }
+    try {
+      final int minNext =
+          _store.maxTicketSequenceForDate(branchId: branchId) + 1;
+      final List<AllocatedTicketNumber> tickets =
+          await _ticketSequence.allocate(
+        branchId: branchId,
+        count: count,
+        minNext: minNext,
+      );
+      await _writeJson(request, 200, <String, dynamic>{
+        'status': 'ok',
+        'pakistanDate': PakistanTime.dateIso(),
+        'tickets': tickets
+            .map((AllocatedTicketNumber t) => t.toJson())
+            .toList(),
+      });
+    } catch (error) {
+      debugPrint('LanServerService allocate failed: $error');
+      await _writeJson(request, 500, <String, dynamic>{
+        'status': 'error',
+        'message': error.toString(),
+      });
+    }
   }
 
   Future<void> _handleIngest(HttpRequest request) async {
@@ -274,6 +365,8 @@ class LanServerService {
           entityType: SyncEntityType.closing,
           entityId: closingId,
           payload: payload,
+          syncedLan: true,
+          syncedCloud: payload['posSynced'] == true,
         );
         break;
       case SyncEntityType.ride:
@@ -283,13 +376,24 @@ class LanServerService {
         await _store.saveReport(EntitySerializers.reportFromJson(payload));
         break;
       case SyncEntityType.foodOrder:
-        await _store.replacePending(
-          entityType: SyncEntityType.foodOrder,
-          entityId: id.isNotEmpty
-              ? id
-              : DateTime.now().millisecondsSinceEpoch.toString(),
-          payload: payload,
-        );
+        final String foodId = id.isNotEmpty
+            ? id
+            : DateTime.now().millisecondsSinceEpoch.toString();
+        final bool alreadyOnPos = payload['posSynced'] == true;
+        if (alreadyOnPos) {
+          await _store.removePending(
+            entityType: SyncEntityType.foodOrder,
+            entityId: foodId,
+          );
+        } else {
+          await _store.replacePending(
+            entityType: SyncEntityType.foodOrder,
+            entityId: foodId,
+            payload: payload,
+            syncedLan: true,
+            syncedCloud: false,
+          );
+        }
         break;
     }
     final LanIngestHandler? handler = onIngest;

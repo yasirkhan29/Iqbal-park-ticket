@@ -160,34 +160,46 @@ class _BookingScreenState extends State<BookingScreen> {
     });
   }
 
-  void _completeBooking() {
+  Future<void> _completeBooking() async {
     if (!_canBook) return;
 
     final String customer = _customerController.text;
     final String coupon = _couponController.text;
     final List<BookingRecord> created = <BookingRecord>[];
 
-    for (final MapEntry<String, _CartLine> e in _cartEntries) {
-      final _CartLine line = e.value;
-      if (line.ticketCount <= 0) continue;
-      created.add(
-        widget.controller.createBooking(
-          BookingDraft(
-            rideId: e.key,
-            customerName: customer,
-            adultCount: line.adultCount,
-            childCount: line.childCount,
-            vipCount: line.vipCount,
-            date: _date,
-            timeSlot: _timeSlot,
-            paymentMethod: _paymentMethod,
-            couponCode: coupon,
+    try {
+      for (final MapEntry<String, _CartLine> e in _cartEntries) {
+        final _CartLine line = e.value;
+        if (line.ticketCount <= 0) continue;
+        created.add(
+          await widget.controller.createBooking(
+            BookingDraft(
+              rideId: e.key,
+              customerName: customer,
+              adultCount: line.adultCount,
+              childCount: line.childCount,
+              vipCount: line.vipCount,
+              date: _date,
+              timeSlot: _timeSlot,
+              paymentMethod: _paymentMethod,
+              couponCode: coupon,
+            ),
           ),
-        ),
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      showGlassSnackBar(
+        context,
+        error.toString().replaceFirst('Exception: ', ''),
+        error: true,
+        duration: const Duration(seconds: 5),
       );
+      return;
     }
 
     if (created.isEmpty) return;
+    if (!mounted) return;
 
     showDialog<void>(
       context: context,

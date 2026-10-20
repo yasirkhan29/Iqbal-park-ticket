@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/config/api_config.dart';
 import '../../core/widgets/glass_button.dart';
 import '../../core/widgets/shared_widgets.dart';
 import '../../models/lan_role.dart';
+import '../../models/remote_user.dart';
 import '../../models/staff_user.dart';
 import '../../models/store_settings.dart';
 import '../../providers/app_controller.dart';
@@ -11,6 +14,9 @@ import '../../providers/lan_network_provider.dart';
 import '../../providers/store_settings_provider.dart';
 import '../../providers/user_directory_provider.dart';
 import '../settings/settings_screen.dart';
+
+/// Temporary staff email/password picker on login. Set to false before store install.
+const bool kShowStaffLoginPicker = false;
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
@@ -43,6 +49,7 @@ class _LoginScreenState extends State<LoginScreen> {
     // Pull logo + store_name from {posBaseUrl}/mobile/settinginfo
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (!ApiConfig.hasPosBaseUrl) return;
       context.read<StoreSettingsProvider>().load(force: true);
     });
   }
@@ -65,9 +72,15 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
     if (!mounted) return;
-    await context.read<UserDirectoryProvider>().load(force: true);
-    if (!mounted) return;
-    await context.read<StoreSettingsProvider>().load(force: true);
+    if (ApiConfig.hasPosBaseUrl) {
+      await context.read<UserDirectoryProvider>().load(force: true);
+      if (!mounted) return;
+      await context.read<StoreSettingsProvider>().load(force: true);
+      if (!mounted) return;
+      setState(() => _errorText = null);
+    } else {
+      setState(() {});
+    }
   }
 
   Future<void> _connectLan() async {
@@ -105,8 +118,24 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  void _fillStaff(RemoteUser staff) {
+    setState(() {
+      _user.text = staff.username;
+      _pass.text = staff.passwordHash;
+      _obscure = false;
+      _errorText = null;
+    });
+  }
+
   Future<void> _submit() async {
     if (_loading) return;
+    if (!ApiConfig.hasPosBaseUrl) {
+      setState(() {
+        _errorText =
+            'Pehle Settings (top left) mein POS Base URL add karein, phir login karein.';
+      });
+      return;
+    }
     if (_user.text.trim().isEmpty || _pass.text.trim().isEmpty) {
       setState(() => _errorText = 'Please enter email and password.');
       return;
@@ -130,9 +159,16 @@ class _LoginScreenState extends State<LoginScreen> {
         debugPrint(
           'LoginScreen: invalid credentials for ${_user.text.trim()}',
         );
+        final bool noUsers = userProvider.users.isEmpty;
         setState(() {
           _loading = false;
-          _errorText = 'Invalid email or password.';
+          if (noUsers) {
+            _errorText = kIsWeb
+                ? 'Users load nahi hue (browser CORS). Windows app use karein, ya neeche LAN IP se Connect karein.'
+                : 'Users load nahi hue. Pehle LAN server se Connect karein.';
+          } else {
+            _errorText = 'Invalid email or password.';
+          }
         });
         return;
       }
@@ -258,12 +294,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                               usersLoading:
                                                   userProvider.isLoading &&
                                                       !userProvider.hasLoaded,
-                                              usersCount:
-                                                  userProvider.users.length,
+                                              users: userProvider.users,
                                               usersError: userProvider.error,
                                               onToggleObscure: () => setState(
                                                 () => _obscure = !_obscure,
                                               ),
+                                              onPickStaff: _fillStaff,
                                               onSubmit: _submit,
                                               lanIp: _lanIp,
                                               lanConnecting: _lanConnecting,
@@ -317,11 +353,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                         loading: _loading,
                                         usersLoading: userProvider.isLoading &&
                                             !userProvider.hasLoaded,
-                                        usersCount: userProvider.users.length,
+                                        users: userProvider.users,
                                         usersError: userProvider.error,
                                         onToggleObscure: () => setState(
                                           () => _obscure = !_obscure,
                                         ),
+                                        onPickStaff: _fillStaff,
                                         onSubmit: _submit,
                                         lanIp: _lanIp,
                                         lanConnecting: _lanConnecting,
@@ -497,9 +534,10 @@ class _LoginForm extends StatelessWidget {
     required this.errorText,
     required this.loading,
     required this.usersLoading,
-    required this.usersCount,
+    required this.users,
     required this.usersError,
     required this.onToggleObscure,
+    required this.onPickStaff,
     required this.onSubmit,
     required this.lanIp,
     required this.lanConnecting,
@@ -512,9 +550,10 @@ class _LoginForm extends StatelessWidget {
   final String? errorText;
   final bool loading;
   final bool usersLoading;
-  final int usersCount;
+  final List<RemoteUser> users;
   final String? usersError;
   final VoidCallback onToggleObscure;
+  final ValueChanged<RemoteUser> onPickStaff;
   final VoidCallback onSubmit;
   final TextEditingController lanIp;
   final bool lanConnecting;
@@ -600,6 +639,18 @@ class _LoginForm extends StatelessWidget {
             style: const TextStyle(color: AppUi.danger, fontSize: 13),
           ),
         ],
+        if (!ApiConfig.hasPosBaseUrl) ...<Widget>[
+          const SizedBox(height: 12),
+          Text(
+            'POS Base URL missing. Open Settings (top left), add the base URL, then login.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: const Color(0xFFD97706),
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
         const SizedBox(height: 22),
         GlassButton(
           label: 'SIGN IN',
@@ -612,20 +663,28 @@ class _LoginForm extends StatelessWidget {
         Text(
           usersLoading
               ? 'Loading users...'
-              : usersError != null && usersCount == 0
+              : usersError != null && users.isEmpty
                   ? usersError!
-                  : usersCount == 0
+                  : users.isEmpty
                       ? 'No users yet. Open Settings (top left), set Server/Client, connect by IP, then try again.'
-                      : '$usersCount staff can sign in'
+                      : '${users.length} staff can sign in'
                           '${usersError != null ? ' (offline cache)' : ''}.',
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: usersError != null && usersCount == 0
+            color: usersError != null && users.isEmpty
                 ? const Color(0xFFD97706)
                 : AppUi.muted(context),
             fontSize: 12,
           ),
         ),
+        if (kShowStaffLoginPicker) ...<Widget>[
+          const SizedBox(height: 12),
+          _StaffLoginPicker(
+            users: users,
+            selectedUsername: user.text.trim(),
+            onPickStaff: onPickStaff,
+          ),
+        ],
         const SizedBox(height: 16),
         Text(
           'Offline LAN (direct cable)',
@@ -692,6 +751,92 @@ class _LoginForm extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: AppUi.accent, width: 1.5),
       ),
+    );
+  }
+}
+
+class _StaffLoginPicker extends StatelessWidget {
+  const _StaffLoginPicker({
+    required this.users,
+    required this.selectedUsername,
+    required this.onPickStaff,
+  });
+
+  final List<RemoteUser> users;
+  final String selectedUsername;
+  final ValueChanged<RemoteUser> onPickStaff;
+
+  @override
+  Widget build(BuildContext context) {
+    if (users.isEmpty) {
+      return Text(
+        'Staff list empty — pehle LAN Connect ya internet se users load hon.',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: AppUi.muted(context), fontSize: 12),
+      );
+    }
+
+    RemoteUser? selected;
+    for (final RemoteUser staff in users) {
+      if (staff.username.toLowerCase() == selectedUsername.toLowerCase()) {
+        selected = staff;
+        break;
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Text(
+          'Dev: pick staff (email + password)',
+          style: TextStyle(
+            color: AppUi.muted(context),
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 6),
+        DropdownButtonFormField<RemoteUser>(
+          isExpanded: true,
+          value: selected,
+          hint: const Text('Select staff to fill login'),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: AppUi.fill(context),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 8,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: AppUi.border(context)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: AppUi.accent, width: 1.5),
+            ),
+          ),
+          items: users
+              .map(
+                (RemoteUser staff) => DropdownMenuItem<RemoteUser>(
+                  value: staff,
+                  child: Text(
+                    '${staff.username}  ·  ${staff.passwordHash}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppUi.ink(context),
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              )
+              .toList(),
+          onChanged: (RemoteUser? staff) {
+            if (staff != null) onPickStaff(staff);
+          },
+        ),
+      ],
     );
   }
 }

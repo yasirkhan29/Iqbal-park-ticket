@@ -45,7 +45,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
       59,
     );
     return widget.controller.allOrders.where((OrderRecord o) {
-      return !o.createdAt.isBefore(from) && !o.createdAt.isAfter(to);
+      return !o.createdAt.isBefore(from) &&
+          !o.createdAt.isAfter(to) &&
+          _filters.matchesSource(o.source);
     }).toList();
   }
 
@@ -87,7 +89,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           buildDocument: () =>
               _buildDocument(reports, total, totalTickets),
           controller: widget.controller,
-          defaultType: 'Daily',
+          defaultType: _filters.source?.label ?? 'Daily',
           totalAmount: total,
           totalTickets: totalTickets < 0 ? 0 : totalTickets,
           onAddReport: () => showCreateReportForm(
@@ -97,13 +99,20 @@ class _ReportsScreenState extends State<ReportsScreen> {
             totalTickets: totalTickets < 0 ? 0 : totalTickets,
           ),
         ),
-        const ReportPageHeader(
-          title: 'Reports & Sales',
+        ReportPageHeader(
+          title: _filters.source == null
+              ? 'Reports & Sales'
+              : 'Reports & Sales — ${_filters.sourceScopeLabel}',
           subtitle:
-              'Live Ticket Booking / Food POS totals (returns reduce revenue).',
+              'Live Ticket Booking / Food POS totals (returns reduce revenue). '
+              'Filter Ticket or Food; print uses the same totals.',
           icon: Icons.bar_chart_outlined,
         ),
         ReportDateRangeBar(
+          filters: _filters,
+          onChanged: (ReportFilterState s) => setState(() => _filters = s),
+        ),
+        ReportSourceFilterBar(
           filters: _filters,
           onChanged: (ReportFilterState s) => setState(() => _filters = s),
         ),
@@ -243,8 +252,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
     int totalTickets,
   ) {
     return ReportDocument(
-      title: 'Reports & Sales',
-      subtitle: _filters.periodLabel,
+      title: _filters.source == null
+          ? 'Reports & Sales'
+          : 'Reports & Sales — ${_filters.sourceScopeLabel}',
+      subtitle: '${_filters.periodLabel} · ${_filters.sourceScopeLabel}',
       stats: <ReportStat>[
         ReportStat('Total Revenue', 'PKR ${total.toStringAsFixed(0)}'),
         ReportStat('Tickets Issued', '$totalTickets'),

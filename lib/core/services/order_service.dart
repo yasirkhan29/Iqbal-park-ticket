@@ -3,7 +3,7 @@ import '../../models/item.dart';
 import '../../models/order_line.dart';
 import '../../models/order_record.dart';
 import '../../models/ticket_record.dart';
-import '../../providers/app_controller.dart';
+import 'ticket_sequence_service.dart';
 
 /// Builds an [OrderRecord] with one ticket per unit sold (item x quantity).
 class OrderService {

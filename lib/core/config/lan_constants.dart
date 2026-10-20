@@ -16,6 +16,9 @@ abstract final class LanConstants {
 
   static const String ingestPath = '/parkpass/ingest';
 
+  /// Atomic ticket token allocation so every client PC shares one sequence.
+  static const String allocateTicketsPath = '/parkpass/allocate-tickets';
+
   static Uri healthUri(String hostname, {int port = httpPort}) {
     return Uri.parse('${hubBaseUrl(hostname, port: port)}/parkpass/health');
   }

@@ -16,7 +16,13 @@ enum SyncEntityType {
   ticketVerify,
 }
 
-/// Outbox row: local write waiting to reach the LAN/server DB.
+extension SyncEntityTypeX on SyncEntityType {
+  /// Rows that must reach the online POS database (`save_order` / cash close).
+  bool get needsCloud =>
+      this == SyncEntityType.foodOrder || this == SyncEntityType.closing;
+}
+
+/// Outbox row: local write waiting for LAN server PC and/or online POS.
 class SyncEnvelope {
   const SyncEnvelope({
     required this.id,
@@ -27,6 +33,8 @@ class SyncEnvelope {
     required this.status,
     this.error,
     this.attempts = 0,
+    this.syncedLan = false,
+    this.syncedCloud = false,
   });
 
   factory SyncEnvelope.fromJson(Map<String, dynamic> json) {
@@ -50,6 +58,8 @@ class SyncEnvelope {
       ),
       error: json['error']?.toString(),
       attempts: int.tryParse((json['attempts'] ?? '0').toString()) ?? 0,
+      syncedLan: json['syncedLan'] == true,
+      syncedCloud: json['syncedCloud'] == true,
     );
   }
 
@@ -61,26 +71,32 @@ class SyncEnvelope {
   final SyncStatus status;
   final String? error;
   final int attempts;
+  final bool syncedLan;
+  final bool syncedCloud;
 
-  bool get isPending =>
-      status == SyncStatus.pending ||
-      status == SyncStatus.pushFailed ||
-      status == SyncStatus.syncFailed;
+  bool get isFullySynced => syncedLan && syncedCloud;
+
+  bool get isPending => !isFullySynced;
 
   SyncEnvelope copyWith({
     SyncStatus? status,
     String? error,
     int? attempts,
+    bool? syncedLan,
+    bool? syncedCloud,
+    Map<String, dynamic>? payload,
   }) {
     return SyncEnvelope(
       id: id,
       entityType: entityType,
       entityId: entityId,
-      payload: payload,
+      payload: payload ?? this.payload,
       createdAt: createdAt,
       status: status ?? this.status,
       error: error,
       attempts: attempts ?? this.attempts,
+      syncedLan: syncedLan ?? this.syncedLan,
+      syncedCloud: syncedCloud ?? this.syncedCloud,
     );
   }
 
@@ -94,6 +110,8 @@ class SyncEnvelope {
       'status': status.name,
       'error': error,
       'attempts': attempts,
+      'syncedLan': syncedLan,
+      'syncedCloud': syncedCloud,
     };
   }
 }

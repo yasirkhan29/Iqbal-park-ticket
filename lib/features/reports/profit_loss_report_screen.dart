@@ -489,7 +489,7 @@ class _ProfitLossReportScreenState extends State<ProfitLossReportScreen> {
   ReportDocument _buildDocument(_ProfitLossData data) {
     return ReportDocument(
       title: 'Profit & Loss Report',
-      subtitle: _filters.periodLabel,
+      subtitle: '${_filters.periodLabel}${_filters.userScopeSuffix}',
       stats: <ReportStat>[
         ReportStat('Income', 'PKR ${data.grossIncome.toStringAsFixed(0)}'),
         ReportStat(

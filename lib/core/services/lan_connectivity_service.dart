@@ -43,7 +43,7 @@ class LanConnectivityService extends ChangeNotifier {
 
   bool get lanAvailable => _lanAvailable;
   bool get posAvailable => _posAvailable;
-  bool get isOffline => !_lanAvailable;
+  bool get isOffline => !_lanAvailable && !_posAvailable;
   bool get checking => _checking;
   String? get lastError => _lastError;
   DateTime? get lastCheckedAt => _lastCheckedAt;
@@ -103,17 +103,23 @@ class LanConnectivityService extends ChangeNotifier {
     }
 
     if (lan != null && lan.isClient && lan.pairedServer != null) {
-      final bool ok = await LanServerService.probeServer(lan.pairedServer!);
-      if (ok) {
-        _setAvailability(true);
+      final bool lanOk = await LanServerService.probeServer(lan.pairedServer!);
+      if (lanOk) {
         await lan.onServerReachable();
-        unawaited(_refreshPosAvailability());
-        return true;
+      } else {
+        lan.onServerUnreachable();
       }
-      lan.onServerUnreachable();
-      _posAvailable = false;
-      _setAvailability(false, error: 'LAN server unreachable');
-      return false;
+      final bool posOk = await _probePos();
+      _posAvailable = posOk;
+      _setAvailability(
+        lanOk,
+        error: lanOk
+            ? null
+            : (posOk
+                ? 'LAN server unreachable — using Hive + online POS'
+                : 'LAN server unreachable'),
+      );
+      return lanOk || posOk;
     }
 
     final List<ConnectivityResult> results =
@@ -151,6 +157,7 @@ class LanConnectivityService extends ChangeNotifier {
   }
 
   Future<bool> _probePos() async {
+    if (!ApiConfig.hasPosBaseUrl) return false;
     try {
       final http.Response response = await _client
           .get(

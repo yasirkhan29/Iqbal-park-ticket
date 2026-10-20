@@ -11,6 +11,7 @@ import '../core/services/hive_local_store.dart';
 import '../core/services/hostname_service.dart';
 import '../core/services/lan_discovery_service.dart';
 import '../core/services/lan_server_service.dart';
+import '../core/services/ticket_sequence_service.dart';
 import '../models/discovered_server.dart';
 import '../models/lan_role.dart';
 
@@ -36,10 +37,14 @@ class LanNetworkProvider extends ChangeNotifier {
     LanDiscoveryService? discoveryService,
     LanServerService? serverService,
     HiveLocalStore? store,
+    TicketSequenceService? ticketSequence,
   })  : _hostnameService = hostnameService ?? const HostnameService(),
         _discovery = discoveryService ?? LanDiscoveryService(),
         _serverService = serverService ??
-            LanServerService(store: store ?? HiveLocalStore());
+            LanServerService(
+              store: store ?? HiveLocalStore(),
+              ticketSequence: ticketSequence,
+            );
 
   static const String _roleKey = 'lan_role';
   static const String _pairedHostKey = 'lan_paired_hostname';

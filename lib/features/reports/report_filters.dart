@@ -6,6 +6,7 @@ import '../../core/widgets/shared_widgets.dart';
 import '../../models/branch.dart';
 import '../../models/category.dart';
 import '../../models/item.dart';
+import '../../models/order_record.dart';
 import '../../models/staff_user.dart';
 import 'report_layout.dart';
 
@@ -20,9 +21,11 @@ class ReportFilterState {
     this.preset = ReportDateRangePreset.custom,
     this.branchId,
     this.userId,
+    this.userName,
     this.categoryId,
     this.itemId,
     this.paymentLabel,
+    this.source,
   });
 
   DateTime from;
@@ -30,9 +33,15 @@ class ReportFilterState {
   ReportDateRangePreset preset;
   String? branchId;
   String? userId;
+
+  /// Display name of [userId] — shown on printed / exported reports.
+  String? userName;
   String? categoryId;
   String? itemId;
   String? paymentLabel;
+
+  /// `null` = Ticket Booking + Food POS together.
+  OrderSource? source;
 
   static DateTime get fullFrom => DateTime(2020, 1, 1);
 
@@ -97,10 +106,22 @@ class ReportFilterState {
         preset: preset,
         branchId: branchId,
         userId: userId,
+        userName: userName,
         categoryId: categoryId,
         itemId: itemId,
         paymentLabel: paymentLabel,
+        source: source,
       );
+
+  /// Screen + print title suffix, e.g. `Ticket Booking`.
+  String get sourceScopeLabel => source?.label ?? 'All (Ticket + Food)';
+
+  /// ` · User: Ali` when a user filter is active, otherwise empty.
+  String get userScopeSuffix =>
+      userId == null ? '' : ' · User: ${userName ?? userId}';
+
+  bool matchesSource(OrderSource orderSource) =>
+      source == null || source == orderSource;
 }
 
 /// Always-visible Today / Full chips — drives screen data and exports.
@@ -155,6 +176,66 @@ class ReportDateRangeBar extends StatelessWidget {
                     selected: true,
                     onSelected: (_) {},
                   ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Always-visible Ticket / Food chips — screen data and print use the same filter.
+class ReportSourceFilterBar extends StatelessWidget {
+  const ReportSourceFilterBar({
+    super.key,
+    required this.filters,
+    required this.onChanged,
+  });
+
+  final ReportFilterState filters;
+  final ValueChanged<ReportFilterState> onChanged;
+
+  void _select(OrderSource? source) {
+    final ReportFilterState next = filters.copy();
+    next.source = source;
+    onChanged(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ReportCard(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: <Widget>[
+          Text(
+            'Sale type:',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: AppUi.ink(context),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                ChoiceChip(
+                  label: const Text('All'),
+                  selected: filters.source == null,
+                  onSelected: (_) => _select(null),
+                ),
+                ChoiceChip(
+                  label: Text(OrderSource.ticketBooking.label),
+                  selected: filters.source == OrderSource.ticketBooking,
+                  onSelected: (_) => _select(OrderSource.ticketBooking),
+                ),
+                ChoiceChip(
+                  label: Text(OrderSource.foodPos.label),
+                  selected: filters.source == OrderSource.foodPos,
+                  onSelected: (_) => _select(OrderSource.foodPos),
+                ),
               ],
             ),
           ),
@@ -297,8 +378,13 @@ class ReportFilterBar extends StatelessWidget {
                           MapEntry<String?, String>(u.id, u.displayName),
                     ),
                   ],
-                  onChanged: (String? v) =>
-                      _update((ReportFilterState s) => s.userId = v),
+                  onChanged: (String? v) => _update((ReportFilterState s) {
+                    s.userId = v;
+                    s.userName = null;
+                    for (final StaffUser u in users) {
+                      if (u.id == v) s.userName = u.displayName;
+                    }
+                  }),
                 ),
                 _dropdownField<String?>(
                   label: 'Category',
@@ -351,7 +437,11 @@ class ReportFilterBar extends StatelessWidget {
                     compact: true,
                     tone: GlassButtonTone.secondary,
                     onPressed: () {
-                      onChanged(ReportFilterState.last7Days());
+                      final OrderSource? source = filters.source;
+                      final ReportFilterState next =
+                          ReportFilterState.last7Days();
+                      next.source = source;
+                      onChanged(next);
                     },
                   ),
                 ),

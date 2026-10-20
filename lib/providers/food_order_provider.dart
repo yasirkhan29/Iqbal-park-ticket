@@ -127,11 +127,14 @@ class FoodOrderProvider extends ChangeNotifier {
           entityId: entityId,
           payload: payload,
         );
-        final bool onLan = _connectivity.lanAvailable;
+        final bool stillQueued = _store.hasPending(
+          entityType: SyncEntityType.foodOrder,
+          entityId: entityId,
+        );
         return FoodOrderSaveResult(
           remoteOrders: const <RemoteSavedOrder>[],
-          synced: onLan,
-          queuedOffline: !onLan,
+          synced: !stillQueued,
+          queuedOffline: stillQueued,
           localOrderId: entityId,
         );
       }

@@ -129,10 +129,10 @@ extension AppSectionX on AppSection {
         _ => true,
       };
 
-  /// API permission keys that unlock this section. `null` = always allowed
-  /// (Dashboard). Matches both snake_case and spaced labels from userlist.
+  /// API permission keys that unlock this section.
+  /// Dashboard uses the same key as Summary Report.
   List<String>? get permissionKeys => switch (this) {
-        AppSection.dashboard => null,
+        AppSection.dashboard => const <String>['summary_report'],
         AppSection.order => const <String>['ticket_booking'],
         AppSection.foodPos => const <String>['food_pos'],
         AppSection.recentOrders =>
@@ -167,7 +167,7 @@ extension AppSectionX on AppSection {
 
   bool isAllowedBy(Iterable<String> permissions) {
     final List<String>? keys = permissionKeys;
-    if (keys == null) return true; // Dashboard always visible.
+    if (keys == null) return true;
     if (keys.isEmpty) return false;
     final Set<String> normalized = permissions
         .map(normalizePermission)
@@ -181,7 +181,6 @@ extension AppSectionX on AppSection {
       .toList();
 
   /// Menu sections visible for the given user permissions.
-  /// Dashboard is always included; other tabs need a matching permission.
   static List<AppSection> menuSectionsFor(Iterable<String> permissions) =>
       menuSections
           .where((AppSection section) => section.isAllowedBy(permissions))

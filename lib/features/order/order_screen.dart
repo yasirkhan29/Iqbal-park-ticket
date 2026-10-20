@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/services/food_order_api_service.dart';
+import '../../core/services/ticket_sequence_service.dart';
 import '../../core/widgets/glass_button.dart';
 import '../../core/widgets/glass_feedback.dart';
 import '../../core/widgets/shared_widgets.dart';
@@ -240,7 +241,7 @@ class _OrderScreenState extends State<OrderScreen> {
 
     try {
       // Hive-first: sales + returns always land in local store, then sync.
-      OrderRecord localOrder = _buildLocalOrder(
+      OrderRecord localOrder = await _buildLocalOrder(
         savedOrder: null,
         createdAt: now,
         offlineId: margeId,
@@ -266,7 +267,7 @@ class _OrderScreenState extends State<OrderScreen> {
         localOrder = offlineMarked;
       } else if (first != null) {
         // Refresh local id with server invoice when available.
-        final OrderRecord synced = _buildLocalOrder(
+        final OrderRecord synced = await _buildLocalOrder(
           savedOrder: first,
           createdAt: now,
           offlineId: result.localOrderId,
@@ -274,6 +275,7 @@ class _OrderScreenState extends State<OrderScreen> {
           totalOverride: payable,
           discount: discount,
           savedOffline: false,
+          existingTickets: localOrder.tickets,
         );
         // Replace offline row with server-backed id when different.
         if (synced.orderId != localOrder.orderId) {
@@ -306,6 +308,7 @@ class _OrderScreenState extends State<OrderScreen> {
       setState(() => _lastSavedSummary = summary);
       showGlassSnackBar(context, summary);
 
+      if (!mounted) return;
       final bool showPrintPopup =
           context.read<PrinterProvider>().config.showPrintPopup;
       if (showPrintPopup) {
@@ -376,7 +379,7 @@ class _OrderScreenState extends State<OrderScreen> {
     return '$hour:$minute:$second';
   }
 
-  OrderRecord _buildLocalOrder({
+  Future<OrderRecord> _buildLocalOrder({
     required RemoteSavedOrder? savedOrder,
     required DateTime createdAt,
     required List<_SelectedFoodLine> lines,
@@ -384,46 +387,55 @@ class _OrderScreenState extends State<OrderScreen> {
     double? totalOverride,
     double discount = 0,
     bool savedOffline = false,
-  }) {
+    List<TicketRecord>? existingTickets,
+  }) async {
     final String orderId = savedOrder != null
         ? _buildOrderId(savedOrder, createdAt)
         : (offlineId != null && offlineId.isNotEmpty
             ? 'OFF-$offlineId'
             : _buildOrderId(null, createdAt));
 
-    // Only positive qty issues printable tickets; return lines are negative.
-    final int ticketCount = lines.fold<int>(
+    // Ticket Booking: one token per visitor. Food POS: one token per sale.
+    final int unitCount = lines.fold<int>(
       0,
       (int sum, _SelectedFoodLine line) =>
           sum + (line.quantity > 0 ? line.quantity : 0),
     );
+    final int allocateCount =
+        widget.ticketsMode ? unitCount : (unitCount > 0 ? 1 : 0);
     final String branchId = widget.controller.currentBranchId;
-    final List<AllocatedTicketNumber> numbers =
-        widget.controller.allocateBranchTicketNumbers(
-      branchId: branchId,
-      count: ticketCount,
-    );
+    final List<AllocatedTicketNumber> numbers = existingTickets != null
+        ? const <AllocatedTicketNumber>[]
+        : await widget.controller.allocateBranchTicketNumbers(
+            branchId: branchId,
+            count: allocateCount,
+          );
 
     int ticketCursor = 0;
-    final List<TicketRecord> tickets = <TicketRecord>[];
-    for (final _SelectedFoodLine line in lines) {
-      for (int i = 0; i < line.quantity; i++) {
-        final AllocatedTicketNumber allocated = numbers[ticketCursor];
-        ticketCursor++;
-        tickets.add(
-          TicketRecord(
-            ticketId: allocated.ticketId,
-            rideName: '${line.item.title} (${line.variant.title})',
-            visitorNumber: tickets.length + 1,
-            kind: TicketKind.adult,
-            date: createdAt,
-            timeSlot: _formatTime(createdAt),
-            price: line.variant.price,
-            status: TicketStatus.valid,
-            branchId: branchId,
-            sequenceNo: allocated.sequenceNo,
-          ),
-        );
+    final List<TicketRecord> tickets = existingTickets != null
+        ? List<TicketRecord>.from(existingTickets)
+        : <TicketRecord>[];
+    if (existingTickets == null) {
+      for (final _SelectedFoodLine line in lines) {
+        for (int i = 0; i < line.quantity; i++) {
+          final AllocatedTicketNumber allocated = widget.ticketsMode
+              ? numbers[ticketCursor++]
+              : numbers[0];
+          tickets.add(
+            TicketRecord(
+              ticketId: allocated.ticketId,
+              rideName: '${line.item.title} (${line.variant.title})',
+              visitorNumber: tickets.length + 1,
+              kind: TicketKind.adult,
+              date: createdAt,
+              timeSlot: _formatTime(createdAt),
+              price: line.variant.price,
+              status: TicketStatus.valid,
+              branchId: branchId,
+              sequenceNo: allocated.sequenceNo,
+            ),
+          );
+        }
       }
     }
 

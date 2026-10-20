@@ -64,6 +64,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
           !o.lines.any((OrderLine l) => l.itemId == _filters.itemId)) {
         return false;
       }
+      if (!_filters.matchesSource(o.source)) return false;
       return true;
     }).toList();
   }
@@ -130,13 +131,20 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
 
     return ReportPageBody(
       children: <Widget>[
-        const ReportPageHeader(
-          title: 'Order Report',
+        ReportPageHeader(
+          title: _filters.source == null
+              ? 'Order Report'
+              : 'Order Report — ${_filters.sourceScopeLabel}',
           subtitle:
-              'Gross sales - Discount - Returns = Net sales (cash kept)',
+              'Gross sales - Discount - Returns = Net sales (cash kept). '
+              'Filter Ticket or Food; print uses the same list.',
           icon: Icons.receipt_long_outlined,
         ),
         ReportDateRangeBar(
+          filters: _filters,
+          onChanged: (ReportFilterState s) => setState(() => _filters = s),
+        ),
+        ReportSourceFilterBar(
           filters: _filters,
           onChanged: (ReportFilterState s) => setState(() => _filters = s),
         ),
@@ -189,7 +197,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
         ReportActionBar(
           buildDocument: _buildDocument,
           controller: widget.controller,
-          defaultType: 'Order',
+          defaultType: _filters.source?.label ?? 'Order',
           totalAmount: t.netSales,
           totalTickets: t.saleTickets - t.returnUnits,
           supportsFilters: true,
@@ -216,6 +224,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                 const Row(
                   children: <Widget>[
                     ReportTh('Order', flex: 2),
+                    ReportTh('Source', flex: 2),
                     ReportTh('Mode', flex: 1),
                     ReportTh('Date / Time', flex: 2),
                     ReportTh('User', flex: 2),
@@ -392,8 +401,10 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
     final _OrderSalesTotals offlineT = _totalsFor(offlineOrders);
 
     return ReportDocument(
-      title: 'Order Report',
-      subtitle: _filters.periodLabel,
+      title: _filters.source == null
+          ? 'Order Report'
+          : 'Order Report — ${_filters.sourceScopeLabel}',
+      subtitle: '${_filters.periodLabel} · ${_filters.sourceScopeLabel}${_filters.userScopeSuffix}',
       stats: <ReportStat>[
         ReportStat('Orders', '${t.orderCount}'),
         ReportStat('Tickets sold', '${t.saleTickets}'),
@@ -447,6 +458,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
           title: 'Orders',
           headers: const <String>[
             'Order',
+            'Source',
             'Mode',
             'Date / Time',
             'User',
@@ -459,6 +471,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
               .map(
                 (OrderRecord o) => <String>[
                   o.orderId,
+                  o.source.label,
                   o.isReturnOrder ? 'Return' : o.connectivityLabel,
                   formatDateTime(o.createdAt),
                   o.userName,
@@ -571,6 +584,18 @@ class _ExpandableOrderRowState extends State<_ExpandableOrderRow> {
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       color: accent,
+                    ),
+                  ),
+                  flex: 2,
+                ),
+                ReportTd(
+                  Text(
+                    o.source.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
                     ),
                   ),
                   flex: 2,

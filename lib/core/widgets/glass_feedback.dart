@@ -19,7 +19,7 @@ void _dismissGlassSnack() {
   } catch (_) {}
 }
 
-/// Minimal snackbar shown at the **top** of the screen.
+/// Minimal snackbar shown at the **bottom** of the screen (sheet style).
 void showGlassSnackBar(
   BuildContext context,
   String message, {
@@ -39,17 +39,17 @@ void showGlassSnackBar(
   entry = OverlayEntry(
     builder: (BuildContext ctx) {
       return Positioned(
-        top: 0,
         left: 16,
         right: 16,
+        bottom: 0,
         child: SafeArea(
-          bottom: false,
+          top: false,
           child: Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.only(bottom: 12),
             child: Material(
               color: Colors.transparent,
               child: Align(
-                alignment: Alignment.topCenter,
+                alignment: Alignment.bottomCenter,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 520),
                   child: TweenAnimationBuilder<double>(
@@ -60,7 +60,7 @@ void showGlassSnackBar(
                       return Opacity(
                         opacity: t,
                         child: Transform.translate(
-                          offset: Offset(0, (1 - t) * -10),
+                          offset: Offset(0, (1 - t) * 16),
                           child: child,
                         ),
                       );

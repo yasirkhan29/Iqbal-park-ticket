@@ -7,14 +7,17 @@ import '../local/hive_database.dart';
 class ApiConfig {
   ApiConfig._();
 
-  static const String _defaultPosBaseUrl =
+  static const String examplePosBaseUrl =
       'https://ticket.pleasureland.com.pk';
   static const String _legacyPosBaseUrl = 'https://poshotel.softpitch.net';
   static const String _posMetaKey = 'pos_base_url';
   static const String _lanHubMetaKey = 'lan_hub_url';
 
-  /// SoftPitch / POS API host (food, users, settings).
-  static String posBaseUrl = _defaultPosBaseUrl;
+  /// SoftPitch / POS API host (food, users, settings). Empty until set in Settings.
+  static String posBaseUrl = '';
+
+  /// True after a POS base URL has been saved in Settings.
+  static bool get hasPosBaseUrl => posBaseUrl.trim().isNotEmpty;
 
   /// ParkPass LAN hub — always prefer `http://COMPUTERNAME:8787`.
   static String? lanHubUrl;
@@ -81,10 +84,13 @@ class ApiConfig {
   static Future<void> setBaseUrl(String url) => setPosBaseUrl(url);
 
   static String _normalizePosBaseUrl(String url) {
-    final String cleaned = url.trim().replaceAll(RegExp(r'/+$'), '');
-    if (cleaned.isEmpty) return _defaultPosBaseUrl;
+    String cleaned = url.trim().replaceAll(RegExp(r'/+$'), '');
+    if (cleaned.isEmpty) return '';
     if (cleaned.toLowerCase() == _legacyPosBaseUrl) {
-      return _defaultPosBaseUrl;
+      return examplePosBaseUrl;
+    }
+    if (!cleaned.contains('://')) {
+      cleaned = 'https://$cleaned';
     }
     return cleaned;
   }
