@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../../models/sync_envelope.dart';
 import '../config/api_config.dart';
 import '../config/lan_constants.dart';
+import '../utils/trusted_clock.dart';
 import 'ticket_sequence_service.dart';
 
 /// Client → LAN server ingest (tickets, orders, closings, cloud payloads).
@@ -69,6 +70,7 @@ class LanHubClient {
           }),
         )
         .timeout(timeout);
+    TrustedClock.recordHubDate(response.headers['date']);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception(
         'Token allocate failed (${response.statusCode}): ${response.body}',

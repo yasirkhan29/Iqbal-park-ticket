@@ -41,24 +41,40 @@ class FoodOrderProvider extends ChangeNotifier {
     Color(0xFF86C7E7),
   ];
 
-  List<FoodMenuItem> get items => List<FoodMenuItem>.unmodifiable(_items);
+  /// Menu sorted by price (low → high), then title A–Z.
+  List<FoodMenuItem> get items {
+    final List<FoodMenuItem> sorted = List<FoodMenuItem>.of(_items)
+      ..sort((FoodMenuItem a, FoodMenuItem b) {
+        final int byPrice = a.price.compareTo(b.price);
+        if (byPrice != 0) return byPrice;
+        return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      });
+    return List<FoodMenuItem>.unmodifiable(sorted);
+  }
   bool get isLoading => _isLoading;
   bool get isSaving => _isSaving;
   bool get hasLoaded => _hasLoaded;
   bool get servedFromCache => _servedFromCache;
   String? get error => _error;
 
+  /// Categories sorted A–Z by name.
   List<ItemCategory> get categories {
-    final Map<String, ItemCategory> result = <String, ItemCategory>{};
+    final Map<String, String> names = <String, String>{};
     for (final FoodMenuItem item in _items) {
-      if (result.containsKey(item.categoryId)) continue;
-      result[item.categoryId] = ItemCategory(
-        id: item.categoryId,
-        name: item.category.isEmpty ? 'Uncategorized' : item.category,
-        accent: _palette[result.length % _palette.length],
-      );
+      names.putIfAbsent(item.categoryId,
+          () => item.category.isEmpty ? 'Uncategorized' : item.category);
     }
-    return result.values.toList();
+    final List<MapEntry<String, String>> entries = names.entries.toList()
+      ..sort((MapEntry<String, String> a, MapEntry<String, String> b) =>
+          a.value.toLowerCase().compareTo(b.value.toLowerCase()));
+    return <ItemCategory>[
+      for (int i = 0; i < entries.length; i++)
+        ItemCategory(
+          id: entries[i].key,
+          name: entries[i].value,
+          accent: _palette[i % _palette.length],
+        ),
+    ];
   }
 
   /// POS menu: always fetch from cloud, fall back to Hive cache.
@@ -127,14 +143,13 @@ class FoodOrderProvider extends ChangeNotifier {
           entityId: entityId,
           payload: payload,
         );
-        final bool stillQueued = _store.hasPending(
-          entityType: SyncEntityType.foodOrder,
-          entityId: entityId,
-        );
+        // enqueue no longer waits for the push (that slowed every punch);
+        // the sale only counts as offline when the server PC is unreachable.
+        final bool offline = !_syncService.canReachLanHub;
         return FoodOrderSaveResult(
           remoteOrders: const <RemoteSavedOrder>[],
-          synced: !stillQueued,
-          queuedOffline: stillQueued,
+          synced: !offline,
+          queuedOffline: offline,
           localOrderId: entityId,
         );
       }

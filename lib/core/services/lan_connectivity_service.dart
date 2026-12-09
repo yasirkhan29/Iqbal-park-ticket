@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
+import '../utils/trusted_clock.dart';
 import '../../providers/lan_network_provider.dart';
 import 'lan_server_service.dart';
 
@@ -168,6 +169,7 @@ class LanConnectivityService extends ChangeNotifier {
             },
           )
           .timeout(_probeTimeout);
+      TrustedClock.recordCloudDate(response.headers['date']);
       return response.statusCode >= 200 && response.statusCode < 500;
     } catch (error) {
       debugPrint('LanConnectivityService POS probe failed: $error');

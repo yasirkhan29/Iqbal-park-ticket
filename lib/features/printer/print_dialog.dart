@@ -47,6 +47,9 @@ class _PrintDialogState extends State<PrintDialog> {
       _printError != 'No printer selected — preview only' &&
       _printError != 'Preview mode — not printed';
 
+  String get _ticketTitle =>
+      context.read<PrinterProvider>().config.receiptTitle;
+
   String get _regNo {
     final String id = widget.order.orderId;
     if (id.startsWith('ORD-')) return id.substring(4);
@@ -86,7 +89,7 @@ class _PrintDialogState extends State<PrintDialog> {
       return <Widget>[
         for (int i = 0; i < tickets.length; i++)
           CompactPosReceipt(
-            storeName: 'Iqbal Park Ticket',
+            storeName: _ticketTitle,
             address: '',
             createdAt: widget.order.createdAt,
             tokenNo: _tokenForTickets(tickets, i),
@@ -105,7 +108,7 @@ class _PrintDialogState extends State<PrintDialog> {
 
     return <Widget>[
       CompactPosReceipt(
-        storeName: 'Iqbal Park Ticket',
+        storeName: _ticketTitle,
         address: '',
         createdAt: widget.order.createdAt,
         tokenNo: _orderToken(),
@@ -130,7 +133,7 @@ class _PrintDialogState extends State<PrintDialog> {
       return <ThermalSlip>[
         for (int i = 0; i < tickets.length; i++)
           ThermalSlip(
-            storeName: 'Iqbal Park Ticket',
+            storeName: _ticketTitle,
             createdAt: widget.order.createdAt,
             tokenNo: _tokenForTickets(tickets, i),
             lines: <ThermalSlipLine>[
@@ -147,7 +150,7 @@ class _PrintDialogState extends State<PrintDialog> {
 
     return <ThermalSlip>[
       ThermalSlip(
-        storeName: 'Iqbal Park Ticket',
+        storeName: _ticketTitle,
         createdAt: widget.order.createdAt,
         tokenNo: _orderToken(),
         lines: widget.order.lines
@@ -170,13 +173,15 @@ class _PrintDialogState extends State<PrintDialog> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _autoPrint());
   }
 
-  Future<void> _autoPrint() async {
+  /// [from] = slips already printed; a Resume continues there instead of
+  /// re-printing the whole batch.
+  Future<void> _autoPrint({int from = 0}) async {
     if (!mounted) return;
     final PrinterProvider printer = context.read<PrinterProvider>();
     final List<ThermalSlip> slips = _buildThermalSlips();
     setState(() {
       _total = slips.length;
-      _printed = 0;
+      _printed = from;
       _printError = null;
     });
 
@@ -199,12 +204,12 @@ class _PrintDialogState extends State<PrintDialog> {
 
     setState(() => _printing = true);
     final bool ok = await printer.printSlips(
-      slips,
+      slips.sublist(from.clamp(0, slips.length)),
       onProgress: (int printed, int total) {
         if (!mounted) return;
         setState(() {
-          _printed = printed;
-          _total = total;
+          _printed = from + printed;
+          _total = slips.length;
         });
       },
     );
@@ -223,7 +228,7 @@ class _PrintDialogState extends State<PrintDialog> {
       _printDone = false;
       _printError = null;
     });
-    await _autoPrint();
+    await _autoPrint(from: _printed);
   }
 
   @override
@@ -323,7 +328,11 @@ class _PrintDialogState extends State<PrintDialog> {
                   !_printing)
                 TextButton(
                   onPressed: _retryPrint,
-                  child: const Text('Retry'),
+                  child: Text(
+                    _printed > 0 && _printed < _total
+                        ? 'Resume from #${_printed + 1}'
+                        : 'Retry',
+                  ),
                 ),
             ],
           ),

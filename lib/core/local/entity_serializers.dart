@@ -32,6 +32,7 @@ abstract final class EntitySerializers {
       'discount': order.discount,
       'source': order.source.name,
       'savedOffline': order.savedOffline,
+      if (order.deviceName.isNotEmpty) 'deviceName': order.deviceName,
       if (order.refOrderId != null && order.refOrderId!.isNotEmpty)
         'refOrderId': order.refOrderId,
       'syncStatus': 'pending',
@@ -93,6 +94,7 @@ abstract final class EntitySerializers {
         final String raw = (json['refOrderId'] ?? '').toString().trim();
         return raw.isEmpty ? null : raw;
       }(),
+      deviceName: (json['deviceName'] ?? '').toString(),
     );
   }
 

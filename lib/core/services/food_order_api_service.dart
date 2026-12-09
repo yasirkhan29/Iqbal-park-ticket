@@ -86,16 +86,23 @@ class FoodOrderApiService {
     return allItems;
   }
 
+  /// Generous on purpose: a timeout after the server already saved would
+  /// retry and duplicate, but no timeout lets one hung request block the
+  /// whole sync queue.
+  static const Duration _saveTimeout = Duration(seconds: 30);
+
   Future<List<RemoteSavedOrder>> saveOrder(Map<String, dynamic> payload) async {
-    final http.Response response = await _client.post(
-      ApiConfig.saveOrderUri(),
-      headers: const <String, String>{
-        'Content-Type': 'application/json',
-        'X-API-KEY': ApiConfig.apiKeyHeader,
-        'Accept': 'application/json',
-      },
-      body: jsonEncode(payload),
-    );
+    final http.Response response = await _client
+        .post(
+          ApiConfig.saveOrderUri(),
+          headers: const <String, String>{
+            'Content-Type': 'application/json',
+            'X-API-KEY': ApiConfig.apiKeyHeader,
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(payload),
+        )
+        .timeout(_saveTimeout);
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('Save order request failed (${response.statusCode}).');
@@ -179,15 +186,17 @@ class FoodOrderApiService {
       ],
     };
 
-    final http.Response response = await _client.post(
-      ApiConfig.saveCashClosingUri(),
-      headers: const <String, String>{
-        'Content-Type': 'application/json',
-        'X-API-KEY': ApiConfig.apiKeyHeader,
-        'Accept': 'application/json',
-      },
-      body: jsonEncode(apiPayload),
-    );
+    final http.Response response = await _client
+        .post(
+          ApiConfig.saveCashClosingUri(),
+          headers: const <String, String>{
+            'Content-Type': 'application/json',
+            'X-API-KEY': ApiConfig.apiKeyHeader,
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(apiPayload),
+        )
+        .timeout(_saveTimeout);
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('Save cash closing request failed (${response.statusCode}).');

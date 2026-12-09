@@ -69,7 +69,13 @@ class PrinterConfig {
     this.printLogo = false,
     this.paperWidthMm = 58,
     this.showPrintPopup = true,
+    this.ticketTitle = defaultTicketTitle,
+    this.leftMarginMm = defaultLeftMarginMm,
   });
+
+  static const String defaultTicketTitle = 'Iqbal Park Ticket';
+  static const int defaultLeftMarginMm = 4;
+  static const int maxLeftMarginMm = 10;
 
   /// Preview = show receipts only. Printer = send to hardware.
   final PrinterOutputMode outputMode;
@@ -86,6 +92,18 @@ class PrinterConfig {
 
   /// When true, Ticket Booking / Food POS open the print dialog after save.
   final bool showPrintPopup;
+
+  /// Header printed on every ticket / receipt slip.
+  final String ticketTitle;
+
+  /// Extra left margin for cable (PDF) printing. Some drivers (e.g. Epson)
+  /// start printing left of the paper edge and clip the first letters.
+  final int leftMarginMm;
+
+  String get receiptTitle {
+    final String t = ticketTitle.trim();
+    return t.isEmpty ? defaultTicketTitle : t;
+  }
 
   bool get isPreviewMode => outputMode == PrinterOutputMode.preview;
   bool get isPrinterMode => outputMode == PrinterOutputMode.printer;
@@ -111,6 +129,8 @@ class PrinterConfig {
     bool? printLogo,
     int? paperWidthMm,
     bool? showPrintPopup,
+    String? ticketTitle,
+    int? leftMarginMm,
   }) {
     return PrinterConfig(
       outputMode: outputMode ?? this.outputMode,
@@ -121,6 +141,8 @@ class PrinterConfig {
       printLogo: printLogo ?? this.printLogo,
       paperWidthMm: paperWidthMm ?? this.paperWidthMm,
       showPrintPopup: showPrintPopup ?? this.showPrintPopup,
+      ticketTitle: ticketTitle ?? this.ticketTitle,
+      leftMarginMm: leftMarginMm ?? this.leftMarginMm,
     );
   }
 
@@ -135,6 +157,8 @@ class PrinterConfig {
         'printLogo': printLogo,
         'paperWidthMm': paperWidthMm,
         'showPrintPopup': showPrintPopup,
+        'ticketTitle': ticketTitle,
+        'leftMarginMm': leftMarginMm,
       };
 
   factory PrinterConfig.fromJson(Map<String, dynamic> json) {
@@ -157,6 +181,13 @@ class PrinterConfig {
       printLogo: json['printLogo'] as bool? ?? false,
       paperWidthMm: width == 80 ? 80 : 58,
       showPrintPopup: json['showPrintPopup'] as bool? ?? true,
+      ticketTitle: () {
+        final String raw = (json['ticketTitle'] ?? '').toString().trim();
+        return raw.isEmpty ? defaultTicketTitle : raw;
+      }(),
+      leftMarginMm: ((json['leftMarginMm'] as num?)?.toInt() ??
+              defaultLeftMarginMm)
+          .clamp(0, maxLeftMarginMm),
     );
   }
 }

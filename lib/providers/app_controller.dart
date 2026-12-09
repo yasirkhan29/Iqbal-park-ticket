@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/config/api_config.dart';
 import '../core/constants/seed_data.dart';
 import '../core/services/booking_service.dart';
+import '../core/services/hostname_service.dart';
 import '../core/services/hive_local_store.dart';
 import '../core/services/lan_hub_client.dart';
 import '../core/services/order_persistence_service.dart';
@@ -10,6 +11,7 @@ import '../core/services/order_service.dart';
 import '../core/services/sync_service.dart';
 import '../core/services/ticket_sequence_service.dart';
 import '../core/services/verification_service.dart';
+import '../core/utils/trusted_clock.dart';
 import '../models/app_enums.dart';
 import '../models/booking_draft.dart';
 import '../models/booking_record.dart';
@@ -706,7 +708,15 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void addPlacedOrder(OrderRecord order) {
+  static final String _deviceName = const HostnameService().localHostname();
+
+  /// Tag an order with this till PC (for the Operator Log).
+  OrderRecord _withDevice(OrderRecord order) => order.deviceName.isEmpty
+      ? order.copyWith(deviceName: _deviceName)
+      : order;
+
+  void addPlacedOrder(OrderRecord placed) {
+    final OrderRecord order = _withDevice(placed);
     _orders.insert(0, order);
     // Ticket numbers are allocated via [allocateBranchTicketNumbers] before
     // the order is built — do not bump the legacy global seed here (that was
@@ -793,8 +803,13 @@ class AppController extends ChangeNotifier {
     return ret;
   }
 
+  /// Null when the PC clock is on today's date; otherwise why a sale is
+  /// blocked (entries only for the current day).
+  String? saleClockError() => TrustedClock.checkSaleAllowed(_store);
+
   /// Persist immediately to Hive and keep UI in sync (sales + returns).
-  Future<void> addPlacedOrderAndWait(OrderRecord order) async {
+  Future<void> addPlacedOrderAndWait(OrderRecord placed) async {
+    final OrderRecord order = _withDevice(placed);
     _orders.insert(0, order);
     try {
       await _store.saveOrder(order);
@@ -816,6 +831,7 @@ class AppController extends ChangeNotifier {
     required String oldOrderId,
     required OrderRecord order,
   }) async {
+    order = _withDevice(order);
     final int index =
         _orders.indexWhere((OrderRecord o) => o.orderId == oldOrderId);
     if (index >= 0) {
@@ -864,8 +880,6 @@ class AppController extends ChangeNotifier {
       return const <AllocatedTicketNumber>[];
     }
     final String? hub = ApiConfig.lanHubUrl;
-    final int minNext =
-        _store.maxTicketSequenceForDate(branchId: branchId) + 1;
     if (hub != null && hub.isNotEmpty) {
       try {
         return await _lanHub.allocateTickets(
@@ -878,6 +892,10 @@ class AppController extends ChangeNotifier {
         );
       }
     }
+    // Hive scan only on the offline fallback (hub numbers may be ahead of us).
+    final int minNext = hub != null && hub.isNotEmpty
+        ? _store.maxTicketSequenceForDate(branchId: branchId) + 1
+        : 1;
     return _ticketSequence.allocate(
       branchId: branchId,
       count: count,

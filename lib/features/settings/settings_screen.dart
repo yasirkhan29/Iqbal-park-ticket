@@ -36,7 +36,10 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final TextEditingController _lanHostController = TextEditingController();
   final TextEditingController _posBaseUrlController = TextEditingController();
+  final TextEditingController _ticketTitleController = TextEditingController();
   bool _savingPosUrl = false;
+  bool _savingTicketTitle = false;
+  bool _ticketTitleSeeded = false;
 
   @override
   void initState() {
@@ -48,7 +51,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void dispose() {
     _lanHostController.dispose();
     _posBaseUrlController.dispose();
+    _ticketTitleController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_ticketTitleSeeded) return;
+    _ticketTitleController.text =
+        context.read<PrinterProvider>().config.ticketTitle;
+    _ticketTitleSeeded = true;
+  }
+
+  Future<void> _saveTicketTitle() async {
+    setState(() => _savingTicketTitle = true);
+    try {
+      await context
+          .read<PrinterProvider>()
+          .setTicketTitle(_ticketTitleController.text);
+      if (!mounted) return;
+      _ticketTitleController.text =
+          context.read<PrinterProvider>().config.receiptTitle;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Ticket title saved: ${_ticketTitleController.text}',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _savingTicketTitle = false);
+    }
   }
 
   Future<void> _savePosBaseUrl() async {
@@ -282,6 +316,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         printer.setPaperWidthMm(v.startsWith('58') ? 58 : 80);
                       },
                     ),
+                    if (printer.config.isCable) ...<Widget>[
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<int>(
+                        value: printer.config.leftMarginMm,
+                        decoration: InputDecoration(
+                          labelText: 'Left Margin',
+                          helperText:
+                              'Increase if letters are cut on the left side',
+                          filled: true,
+                          fillColor: AppUi.fillStrong(context),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        items: List<int>.generate(
+                          PrinterConfig.maxLeftMarginMm + 1,
+                          (int mm) => mm,
+                        )
+                            .map(
+                              (int mm) => DropdownMenuItem<int>(
+                                value: mm,
+                                child: Text('$mm mm'),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (int? v) {
+                          if (v == null) return;
+                          printer.setLeftMarginMm(v);
+                        },
+                      ),
+                    ],
                   ] else ...<Widget>[
                     const SizedBox(height: 8),
                     Text(
@@ -314,9 +379,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 children: <Widget>[
                   const ReportSectionTitle(
                     title: 'Ticket Format',
-                    subtitle: 'Read-only values from the server',
+                    subtitle:
+                        'Printed slip title is local. Store name below comes from the server.',
                   ),
                   const SizedBox(height: 12),
+                  TextField(
+                    controller: _ticketTitleController,
+                    textInputAction: TextInputAction.done,
+                    decoration: InputDecoration(
+                      labelText: 'Ticket title',
+                      hintText: PrinterConfig.defaultTicketTitle,
+                      helperText: 'Shown on every printed ticket / receipt',
+                      filled: true,
+                      fillColor: AppUi.fillStrong(context),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onSubmitted: (_) => _saveTicketTitle(),
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton(
+                      onPressed:
+                          _savingTicketTitle ? null : _saveTicketTitle,
+                      child: _savingTicketTitle
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Text('Save title'),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   if (settingsProvider.isLoading)
                     const Padding(
                       padding: EdgeInsets.only(bottom: 12),

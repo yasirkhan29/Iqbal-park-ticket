@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../models/sync_envelope.dart';
@@ -26,7 +28,21 @@ class SyncService extends ChangeNotifier {
         _foodApi = foodApi ?? FoodOrderApiService(),
         _lanHub = lanHub ?? LanHubClient() {
     _connectivity.addListener(_onConnectivityChanged);
+    _retryTimer = Timer.periodic(_retryEvery, (_) {
+      if (_store.pendingSyncCount > 0 && _canSyncAnything) {
+        syncPending();
+      }
+    });
   }
+
+  /// Rows that failed (cloud blip, LAN timeout) are retried on this cadence
+  /// even when connectivity does not change.
+  static const Duration _retryEvery = Duration(seconds: 15);
+  Timer? _retryTimer;
+
+  /// Set when [syncPending] is called mid-flush, so new rows are not left
+  /// waiting for the next trigger.
+  bool _rerunRequested = false;
 
   final HiveLocalStore _store;
   final LanConnectivityService _connectivity;
@@ -67,6 +83,9 @@ class SyncService extends ChangeNotifier {
   bool get _canPushToLan =>
       _hasLanHub && (_connectivity.lanAvailable || _isClientConnected);
 
+  /// Paired client that can currently reach the LAN server PC.
+  bool get canReachLanHub => _canPushToLan;
+
   bool get _isClientConnected {
     final LanNetworkProvider? lan = _lanNetwork;
     return lan != null && lan.isClient && lan.isConnected;
@@ -103,8 +122,9 @@ class SyncService extends ChangeNotifier {
       syncedCloud: !entityType.needsCloud,
     );
     notifyListeners();
+    // Do not await: a sale must print without waiting on LAN / internet.
     if (_canSyncAnything) {
-      await syncPending();
+      unawaited(syncPending());
     }
     return envelope;
   }
@@ -112,7 +132,10 @@ class SyncService extends ChangeNotifier {
   /// Flush outbox. Each row is sent to LAN and/or online POS independently;
   /// a down link does not block the other.
   Future<int> syncPending() async {
-    if (_syncing) return 0;
+    if (_syncing) {
+      _rerunRequested = true;
+      return 0;
+    }
     if (!_canSyncAnything) {
       return 0;
     }
@@ -125,13 +148,11 @@ class SyncService extends ChangeNotifier {
     int synced = 0;
     try {
       while (true) {
+        _rerunRequested = false;
         final int batch = await _flushOnce();
         synced += batch;
-        if (batch <= 0 ||
-            _store.pendingSyncCount <= 0 ||
-            !_canSyncAnything) {
-          break;
-        }
+        if (_store.pendingSyncCount <= 0 || !_canSyncAnything) break;
+        if (batch <= 0 && !_rerunRequested) break;
       }
       _lastSyncAt = DateTime.now();
     } finally {
@@ -208,8 +229,11 @@ class SyncService extends ChangeNotifier {
           payload: payload,
         );
         hops++;
+        // Hub got it without posSynced, so the server PC queues the cloud
+        // push itself. Pushing from here too saves the order twice online.
         current = current.copyWith(
           syncedLan: true,
+          syncedCloud: true,
           status: SyncStatus.pending,
           error: null,
         );
@@ -265,6 +289,7 @@ class SyncService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _retryTimer?.cancel();
     _lanNetwork?.removeListener(_onLanNetworkChanged);
     _connectivity.removeListener(_onConnectivityChanged);
     super.dispose();

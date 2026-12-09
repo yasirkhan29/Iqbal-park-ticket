@@ -7,9 +7,11 @@ import 'package:http/http.dart' as http;
 
 import '../../models/discovered_server.dart';
 import '../../models/food_menu_item.dart';
+import '../../models/order_record.dart';
 import '../../models/remote_user.dart';
 import '../../models/store_settings.dart';
 import '../../models/sync_envelope.dart';
+import '../../models/ticket_record.dart';
 import '../config/lan_constants.dart';
 import '../local/entity_serializers.dart';
 import '../utils/pakistan_time.dart';
@@ -270,13 +272,13 @@ class LanServerService {
       return;
     }
     try {
-      final int minNext =
-          _store.maxTicketSequenceForDate(branchId: branchId) + 1;
+      // No Hive scan here: it decoded every stored order on each punch and
+      // made client PCs slow. The seed is persisted per allocation, hydrated
+      // at startup and raised on order ingest.
       final List<AllocatedTicketNumber> tickets =
           await _ticketSequence.allocate(
         branchId: branchId,
         count: count,
-        minNext: minNext,
       );
       await _writeJson(request, 200, <String, dynamic>{
         'status': 'ok',
@@ -350,7 +352,9 @@ class LanServerService {
     }
     switch (type) {
       case SyncEntityType.order:
-        await _store.saveOrder(EntitySerializers.orderFromJson(payload));
+        final OrderRecord order = EntitySerializers.orderFromJson(payload);
+        await _store.saveOrder(order);
+        await _raiseSequenceFor(order);
         break;
       case SyncEntityType.booking:
       case SyncEntityType.ticketVerify:
@@ -399,6 +403,28 @@ class LanServerService {
     final LanIngestHandler? handler = onIngest;
     if (handler != null) {
       await handler(type.name, id, payload);
+    }
+  }
+
+  /// A client that fell back to its local sequence (hub unreachable) may have
+  /// printed numbers ahead of ours; never re-issue them today.
+  Future<void> _raiseSequenceFor(OrderRecord order) async {
+    final int today = PakistanTime.dateKey();
+    final Map<String, int> maxByBranch = <String, int>{};
+    for (final TicketRecord ticket in order.tickets) {
+      if (ticket.sequenceNo < 1) continue;
+      if (PakistanTime.dateKey(ticket.date) != today) continue;
+      final String branchId =
+          ticket.branchId.isEmpty ? order.branchId : ticket.branchId;
+      if (branchId.isEmpty) continue;
+      final int current = maxByBranch[branchId] ?? 0;
+      if (ticket.sequenceNo > current) maxByBranch[branchId] = ticket.sequenceNo;
+    }
+    for (final MapEntry<String, int> entry in maxByBranch.entries) {
+      await _ticketSequence.ensureAtLeast(
+        branchId: entry.key,
+        nextSequence: entry.value + 1,
+      );
     }
   }
 

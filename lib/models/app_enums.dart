@@ -25,6 +25,7 @@ enum AppSection {
   trialBalance,
   profitLoss,
   ticketReturn,
+  operatorLog,
   backup,
   settings,
 }
@@ -75,6 +76,7 @@ extension AppSectionX on AppSection {
         AppSection.trialBalance => 'Trial Balance',
         AppSection.profitLoss => 'Profit & Loss',
         AppSection.ticketReturn => 'Ticket Return',
+        AppSection.operatorLog => 'Operator Log',
         AppSection.backup => 'Backup',
         AppSection.parkTickets => 'Park Tickets',
         AppSection.rides => 'Rides',
@@ -100,6 +102,7 @@ extension AppSectionX on AppSection {
         AppSection.trialBalance => Icons.account_balance_outlined,
         AppSection.profitLoss => Icons.trending_up,
         AppSection.ticketReturn => Icons.undo_outlined,
+        AppSection.operatorLog => Icons.manage_search_outlined,
         AppSection.backup => Icons.backup_outlined,
         AppSection.parkTickets => Icons.local_activity_outlined,
         AppSection.rides => Icons.terrain_outlined,
@@ -156,6 +159,7 @@ extension AppSectionX on AppSection {
           ],
         // Same gate as Order Report.
         AppSection.ticketReturn => const <String>['order_report'],
+        AppSection.operatorLog => const <String>['order_report'],
         AppSection.backup => const <String>['backup', 'settings'],
         AppSection.booking => const <String>['offline_booking', 'booking'],
         // Legacy / hidden sections — no menu permission needed.

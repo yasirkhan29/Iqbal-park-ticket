@@ -42,6 +42,7 @@ class OrderRecord {
     this.refOrderId,
     this.savedOffline = false,
     this.discount = 0,
+    this.deviceName = '',
   });
 
   final String orderId;
@@ -65,6 +66,10 @@ class OrderRecord {
   /// True when the order was queued offline (Hive outbox) at save time.
   /// Kept after later sync so sale reports can split Online vs Offline.
   final bool savedOffline;
+
+  /// Windows computer name of the till PC that saved this order
+  /// (empty for orders saved before this was recorded).
+  final String deviceName;
 
   /// Offline sale for reports: explicit flag, or still pending `OFF-` id.
   bool get isOfflineSale =>
@@ -110,6 +115,7 @@ class OrderRecord {
     String? refOrderId,
     bool clearRefOrderId = false,
     bool? savedOffline,
+    String? deviceName,
   }) {
     return OrderRecord(
       orderId: orderId,
@@ -126,6 +132,7 @@ class OrderRecord {
       source: source ?? this.source,
       refOrderId: clearRefOrderId ? null : (refOrderId ?? this.refOrderId),
       savedOffline: savedOffline ?? this.savedOffline,
+      deviceName: deviceName ?? this.deviceName,
     );
   }
 }

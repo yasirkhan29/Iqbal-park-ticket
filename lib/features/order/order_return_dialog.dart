@@ -187,6 +187,15 @@ Future<OrderRecord?> showOrderReturnDialog({
 
   if (confirmed != true) return null;
 
+  // Same-day entries only: refuse when the PC date was changed.
+  final String? clockError = controller.saleClockError();
+  if (clockError != null) {
+    if (context.mounted) {
+      showGlassSnackBar(context, clockError, error: true);
+    }
+    return null;
+  }
+
   final OrderRecord? ret = await controller.createReturnFromOrder(
     original: order,
     returnQtys: qty,

@@ -186,6 +186,13 @@ class _OrderScreenState extends State<OrderScreen> {
       return;
     }
 
+    // Same-day entries only: refuse when the PC date was changed.
+    final String? clockError = widget.controller.saleClockError();
+    if (clockError != null) {
+      showGlassSnackBar(context, clockError, error: true);
+      return;
+    }
+
     final DateTime now = DateTime.now();
     // Snapshot cart in MENU order before clearing / async work.
     final List<_SelectedFoodLine> cartLines = _linesInMenuOrder(provider);

@@ -18,6 +18,7 @@ import '../features/reports/profit_loss_report_screen.dart';
 import '../features/reports/report_shell_bridge.dart';
 import '../features/reports/reports_screen.dart';
 import '../features/reports/summary_report_screen.dart';
+import '../features/reports/operator_log_report_screen.dart';
 import '../features/reports/ticket_return_report_screen.dart';
 import '../features/reports/trial_balance_report_screen.dart';
 import '../features/rides/ride_management_screen.dart';
@@ -93,7 +94,8 @@ class _AppShellState extends State<AppShell> {
         AppSection.closingReport ||
         AppSection.trialBalance ||
         AppSection.profitLoss ||
-        AppSection.ticketReturn =>
+        AppSection.ticketReturn ||
+        AppSection.operatorLog =>
           true,
         _ => false,
       };
@@ -401,6 +403,8 @@ class _AppShellState extends State<AppShell> {
         return ProfitLossReportScreen(controller: controller);
       case AppSection.ticketReturn:
         return TicketReturnReportScreen(controller: controller);
+      case AppSection.operatorLog:
+        return OperatorLogReportScreen(controller: controller);
       case AppSection.backup:
         return BackupScreen(controller: controller);
       case AppSection.items:

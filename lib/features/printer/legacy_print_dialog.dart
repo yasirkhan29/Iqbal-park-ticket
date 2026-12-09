@@ -44,6 +44,9 @@ class _LegacyPrintDialogState extends State<LegacyPrintDialog> {
   bool _printDone = false;
   String? _printError;
 
+  String get _ticketTitle =>
+      context.read<PrinterProvider>().config.receiptTitle;
+
   List<(BookingRecord, TicketRecord)> get _tickets {
     final List<(BookingRecord, TicketRecord)> items =
         <(BookingRecord, TicketRecord)>[];
@@ -66,7 +69,7 @@ class _LegacyPrintDialogState extends State<LegacyPrintDialog> {
     return <ThermalSlip>[
       for (int i = 0; i < tickets.length; i++)
         ThermalSlip(
-          storeName: 'Iqbal Park Ticket',
+          storeName: _ticketTitle,
           createdAt: tickets[i].$1.createdAt,
           tokenNo:
               tickets[i].$2.sequenceNo > 0 ? tickets[i].$2.sequenceNo : i + 1,
@@ -93,13 +96,15 @@ class _LegacyPrintDialogState extends State<LegacyPrintDialog> {
       _printError != 'No printer selected — preview only' &&
       _printError != 'Preview mode — not printed';
 
-  Future<void> _autoPrint() async {
+  /// [from] = slips already printed; a Resume continues there instead of
+  /// re-printing the whole batch.
+  Future<void> _autoPrint({int from = 0}) async {
     if (!mounted) return;
     final PrinterProvider printer = context.read<PrinterProvider>();
     final List<ThermalSlip> slips = _buildThermalSlips();
     setState(() {
       _total = slips.length;
-      _printed = 0;
+      _printed = from;
       _printError = null;
     });
 
@@ -122,12 +127,12 @@ class _LegacyPrintDialogState extends State<LegacyPrintDialog> {
 
     setState(() => _printing = true);
     final bool ok = await printer.printSlips(
-      slips,
+      slips.sublist(from.clamp(0, slips.length)),
       onProgress: (int printed, int total) {
         if (!mounted) return;
         setState(() {
-          _printed = printed;
-          _total = total;
+          _printed = from + printed;
+          _total = slips.length;
         });
       },
     );
@@ -146,7 +151,7 @@ class _LegacyPrintDialogState extends State<LegacyPrintDialog> {
       _printDone = false;
       _printError = null;
     });
-    await _autoPrint();
+    await _autoPrint(from: _printed);
   }
 
   @override
@@ -255,7 +260,11 @@ class _LegacyPrintDialogState extends State<LegacyPrintDialog> {
                       !_printing)
                     TextButton(
                       onPressed: _retryPrint,
-                      child: const Text('Retry'),
+                      child: Text(
+                        _printed > 0 && _printed < _total
+                            ? 'Resume from #${_printed + 1}'
+                            : 'Retry',
+                      ),
                     ),
                 ],
               ),
@@ -281,7 +290,7 @@ class _LegacyPrintDialogState extends State<LegacyPrintDialog> {
                     children: <Widget>[
                       for (int i = 0; i < tickets.length; i++)
                         CompactPosReceipt(
-                          storeName: 'Iqbal Park Ticket',
+                          storeName: _ticketTitle,
                           address: '',
                           createdAt: tickets[i].$1.createdAt,
                           tokenNo: tickets[i].$2.sequenceNo > 0

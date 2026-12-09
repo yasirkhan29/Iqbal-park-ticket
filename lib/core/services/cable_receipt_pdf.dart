@@ -140,9 +140,10 @@ class CableReceiptPdf {
   }) async {
     final PdfPageFormat format = formatFor(config.paperWidthMm);
     final pw.Document pdf = pw.Document();
+    final double extraLeft = config.leftMarginMm * PdfPageFormat.mm;
     final pw.EdgeInsets margin = is80mm(config.paperWidthMm)
-        ? const pw.EdgeInsets.fromLTRB(4, 6, 4, 6)
-        : const pw.EdgeInsets.fromLTRB(2, 3, 2, 3);
+        ? pw.EdgeInsets.fromLTRB(4 + extraLeft, 6, 4, 6)
+        : pw.EdgeInsets.fromLTRB(2 + extraLeft, 3, 2, 3);
     for (final ThermalSlip slip in slips) {
       pdf.addPage(
         pw.Page(
