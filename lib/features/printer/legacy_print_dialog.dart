@@ -9,6 +9,7 @@ import '../../models/ticket_record.dart';
 import '../../providers/printer_provider.dart';
 import '../../providers/store_settings_provider.dart';
 import 'compact_pos_receipt.dart';
+import 'print_recovery_dialog.dart';
 
 /// Compact receipt for booking / park-tickets (same thermal layout as POS).
 class LegacyPrintDialog extends StatefulWidget {
@@ -126,13 +127,15 @@ class _LegacyPrintDialogState extends State<LegacyPrintDialog> {
     }
 
     setState(() => _printing = true);
-    final bool ok = await printer.printSlips(
-      slips.sublist(from.clamp(0, slips.length)),
+    final bool ok = await printer.printBatch(
+      slips,
+      from: from,
+      label: 'Booking',
       onProgress: (int printed, int total) {
         if (!mounted) return;
         setState(() {
-          _printed = from + printed;
-          _total = slips.length;
+          _printed = printed;
+          _total = total;
         });
       },
     );
@@ -144,14 +147,42 @@ class _LegacyPrintDialogState extends State<LegacyPrintDialog> {
         _printError = printer.lastError ?? 'Print failed';
       }
     });
+    if (!ok && slips.length > 1) await _askRecovery();
   }
 
-  Future<void> _retryPrint() async {
+  /// Popup: resume from a token the operator confirms on paper, reprint
+  /// all, or cancel the rest.
+  Future<void> _askRecovery() async {
+    final PrinterProvider printer = context.read<PrinterProvider>();
+    final PrintRecoveryChoice? choice = await showPrintRecoveryDialog(
+      context,
+      slips: _buildThermalSlips(),
+      printedGuess: _printed,
+      reason: _printError,
+      label: 'Booking',
+    );
+    if (!mounted || choice == null) return;
+    if (choice.cancel) {
+      await printer.clearPendingBatch();
+      return;
+    }
     setState(() {
       _printDone = false;
       _printError = null;
     });
-    await _autoPrint(from: _printed);
+    await _autoPrint(from: choice.from);
+  }
+
+  Future<void> _retryPrint() async {
+    if (_buildThermalSlips().length > 1) {
+      await _askRecovery();
+      return;
+    }
+    setState(() {
+      _printDone = false;
+      _printError = null;
+    });
+    await _autoPrint();
   }
 
   @override
@@ -262,7 +293,7 @@ class _LegacyPrintDialogState extends State<LegacyPrintDialog> {
                       onPressed: _retryPrint,
                       child: Text(
                         _printed > 0 && _printed < _total
-                            ? 'Resume from #${_printed + 1}'
+                            ? 'Resume…'
                             : 'Retry',
                       ),
                     ),

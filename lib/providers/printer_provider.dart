@@ -76,6 +76,14 @@ class PrinterProvider extends ChangeNotifier {
       debugPrint('PrinterProvider.load: $error');
       _statusMessage = 'Could not load printer settings';
     }
+    _loadPendingBatch();
+    // Jobs of the batch cut by the power failure are still in the Windows
+    // queue; remove them so they do not print by themselves — the operator
+    // decides in the recovery popup.
+    final Printer? cable = _cablePrinter();
+    if (_pending != null && cable != null) {
+      _deleteOurJobs(cable.url, (SpoolJob j) => true);
+    }
     notifyListeners();
   }
 
@@ -396,6 +404,141 @@ class PrinterProvider extends ChangeNotifier {
     );
   }
 
+  static const String _pendingSlipsKey = 'pending_print_batch_slips';
+  static const String _pendingStateKey = 'pending_print_batch_state';
+
+  PendingPrintBatch? _pending;
+
+  /// Batch that did not finish (error, app closed, power cut). The shell
+  /// offers to resume it on the next start.
+  PendingPrintBatch? get pendingBatch => _pending;
+
+  /// Prints [all] starting at index [from] and remembers progress in Hive,
+  /// so a batch cut by a power failure can be resumed after restart.
+  /// [onProgress] reports absolute counts (out of `all.length`).
+  Future<bool> printBatch(
+    List<ThermalSlip> all, {
+    int from = 0,
+    String label = '',
+    void Function(int printed, int total)? onProgress,
+  }) async {
+    final int start = from.clamp(0, all.length);
+    if (start >= all.length) {
+      await clearPendingBatch();
+      return true;
+    }
+    final bool track = all.length > 1 && !_config.isPreviewMode;
+    if (track) {
+      await _savePendingSlips(label, all);
+      await _savePendingState(printed: start, reason: null);
+    }
+    int printed = start;
+    final bool ok = await printSlips(
+      all.sublist(start),
+      onProgress: (int p, int _) {
+        printed = start + p;
+        if (track) _savePendingState(printed: printed, reason: null);
+        onProgress?.call(printed, all.length);
+      },
+    );
+    if (ok) {
+      await clearPendingBatch();
+    } else if (track) {
+      await _savePendingState(printed: printed, reason: _lastError);
+    }
+    return ok;
+  }
+
+  Future<void> clearPendingBatch() async {
+    _pending = null;
+    try {
+      final box = HiveDatabase.box(HiveBoxes.meta);
+      await box.delete(_pendingSlipsKey);
+      await box.delete(_pendingStateKey);
+    } catch (error) {
+      debugPrint('PrinterProvider.clearPendingBatch: $error');
+    }
+    notifyListeners();
+  }
+
+  Future<void> _savePendingSlips(String label, List<ThermalSlip> slips) async {
+    _pending = PendingPrintBatch(
+      label: label,
+      slips: slips,
+      printed: 0,
+      startedAt: DateTime.now(),
+    );
+    try {
+      await HiveDatabase.box(HiveBoxes.meta).put(
+        _pendingSlipsKey,
+        jsonEncode(<String, dynamic>{
+          'label': label,
+          'startedAt': _pending!.startedAt.toIso8601String(),
+          'slips': slips.map((ThermalSlip s) => s.toJson()).toList(),
+        }),
+      );
+    } catch (error) {
+      debugPrint('PrinterProvider._savePendingSlips: $error');
+    }
+  }
+
+  /// Small write after every chunk (slips are stored once, separately).
+  Future<void> _savePendingState({
+    required int printed,
+    required String? reason,
+  }) async {
+    final PendingPrintBatch? p = _pending;
+    if (p == null) return;
+    _pending = PendingPrintBatch(
+      label: p.label,
+      slips: p.slips,
+      printed: printed,
+      startedAt: p.startedAt,
+      reason: reason,
+    );
+    try {
+      await HiveDatabase.box(HiveBoxes.meta).put(
+        _pendingStateKey,
+        jsonEncode(<String, dynamic>{'printed': printed, 'reason': reason}),
+      );
+    } catch (error) {
+      debugPrint('PrinterProvider._savePendingState: $error');
+    }
+  }
+
+  void _loadPendingBatch() {
+    try {
+      final box = HiveDatabase.box(HiveBoxes.meta);
+      final dynamic rawSlips = box.get(_pendingSlipsKey);
+      if (rawSlips is! String || rawSlips.isEmpty) return;
+      final Map<String, dynamic> s =
+          Map<String, dynamic>.from(jsonDecode(rawSlips) as Map);
+      final List<ThermalSlip> slips =
+          ((s['slips'] as List<dynamic>?) ?? const <dynamic>[])
+              .whereType<Map>()
+              .map((Map m) => ThermalSlip.fromJson(Map<String, dynamic>.from(m)))
+              .toList();
+      if (slips.isEmpty) return;
+      final dynamic rawState = box.get(_pendingStateKey);
+      final Map<String, dynamic> st = rawState is String && rawState.isNotEmpty
+          ? Map<String, dynamic>.from(jsonDecode(rawState) as Map)
+          : const <String, dynamic>{};
+      final int printed = ((st['printed'] as num?)?.toInt() ?? 0)
+          .clamp(0, slips.length);
+      if (printed >= slips.length) return;
+      _pending = PendingPrintBatch(
+        label: (s['label'] ?? '').toString(),
+        slips: slips,
+        printed: printed,
+        startedAt: DateTime.tryParse((s['startedAt'] ?? '').toString()) ??
+            DateTime.now(),
+        reason: st['reason']?.toString(),
+      );
+    } catch (error) {
+      debugPrint('PrinterProvider._loadPendingBatch: $error');
+    }
+  }
+
   /// Prints slips in small confirmed chunks. [onProgress] reports how many
   /// have actually left for the printer; on failure that count is where a
   /// Resume must start (never from 0, or tickets print twice).
@@ -450,12 +593,13 @@ class PrinterProvider extends ChangeNotifier {
 
   /// Slips per Bluetooth write. A dropped link (printer power cut) stops the
   /// batch here instead of losing the rest silently.
-  static const int _bluetoothChunk = 10;
+  static const int _bluetoothChunk = 1;
 
-  /// Slips per Windows print job. A whole batch in one job made Windows
-  /// restart it from ticket 1 after a paper-out / power cut (1000 became
-  /// 1500+). Now at most this many can repeat on Resume.
-  static const int _cableChunk = 5;
+  /// Cable: one Windows job per ticket. A whole batch in one job made
+  /// Windows restart it from ticket 1 after a paper-out / power cut (1000
+  /// became 1500+); 5-ticket jobs made Resume start up to 4 tickets early.
+  /// This many jobs are queued ahead to keep printing fast.
+  static const int _cableInFlight = 2;
 
   /// Spooler prefix of our jobs, so stale failed ones can be removed.
   static const String _jobPrefix = 'parkpass_';
@@ -531,38 +675,56 @@ class PrinterProvider extends ChangeNotifier {
     // Only errored ones: a healthy job may belong to a batch still printing.
     _deleteOurJobs(spoolName, (SpoolJob j) => j.hasError);
 
+    // One job per ticket, with [_cableInFlight] queued ahead so the printer
+    // never idles. A ticket counts as printed only when its job has left
+    // the queue, so after a power cut / paper out the resume point is the
+    // real ticket, not the start of a 5-ticket chunk.
+    final List<String> inFlight = <String>[];
+    void dropInFlight() {
+      final Set<String> names = inFlight.toSet();
+      _deleteOurJobs(spoolName, (SpoolJob j) => names.contains(j.document));
+    }
+
+    int sent = 0;
     int done = 0;
     while (done < slips.length) {
-      final String? before = WindowsPrintQueue.read(spoolName)?.printerProblem;
-      if (before != null) {
-        return _failBatch(before, done, slips.length, onProgress);
+      while (sent < slips.length && inFlight.length < _cableInFlight) {
+        final String? before =
+            WindowsPrintQueue.read(spoolName)?.printerProblem;
+        if (before != null) {
+          dropInFlight();
+          return _failBatch(before, done, slips.length, onProgress);
+        }
+        final Uint8List pdfBytes = await CableReceiptPdf.buildBatch(
+          slips: <ThermalSlip>[slips[sent]],
+          config: _config,
+        );
+        final String docName = '$_jobPrefix${batchId}_$sent';
+        final bool ok = await Printing.directPrintPdf(
+          printer: target,
+          name: docName,
+          format: format,
+          // Use our 58/80 mm page size — Windows paper defaults often scale wrong.
+          usePrinterSettings: false,
+          dynamicLayout: false,
+          onLayout: (PdfPageFormat f) async => pdfBytes,
+        );
+        if (!ok) {
+          dropInFlight();
+          return _failBatch('Print failed', done, slips.length, onProgress);
+        }
+        inFlight.add(docName);
+        sent++;
       }
 
-      final int end = math.min(done + _cableChunk, slips.length);
-      final Uint8List pdfBytes = await CableReceiptPdf.buildBatch(
-        slips: slips.sublist(done, end),
-        config: _config,
-      );
-      final String docName = '$_jobPrefix${batchId}_$done';
-      final bool ok = await Printing.directPrintPdf(
-        printer: target,
-        name: docName,
-        format: format,
-        // Use our 58/80 mm page size — Windows paper defaults often scale wrong.
-        usePrinterSettings: false,
-        dynamicLayout: false,
-        onLayout: (PdfPageFormat f) async => pdfBytes,
-      );
-      if (!ok) {
-        return _failBatch('Print failed', done, slips.length, onProgress);
+      final ({String? problem, int pages}) wait =
+          await _waitForJob(spoolName, inFlight.first);
+      if (wait.problem != null) {
+        dropInFlight();
+        return _failBatch(wait.problem!, done, slips.length, onProgress);
       }
-
-      final String? problem = await _waitForJob(spoolName, docName);
-      if (problem != null) {
-        _deleteOurJobs(spoolName, (SpoolJob j) => j.document == docName);
-        return _failBatch(problem, done, slips.length, onProgress);
-      }
-      done = end;
+      inFlight.removeAt(0);
+      done++;
       onProgress?.call(done, slips.length);
     }
     _statusMessage =
@@ -570,24 +732,35 @@ class PrinterProvider extends ChangeNotifier {
     return true;
   }
 
-  /// Waits until [docName] has left the spooler. Returns an error message
-  /// when the printer / job reports a problem or the job is stuck.
-  Future<String?> _waitForJob(String spoolName, String docName) async {
-    if (!WindowsPrintQueue.supported) return null;
+  /// Waits until [docName] has left the spooler. `problem` is set when the
+  /// printer / job reports an error or the job is stuck; `pages` is how many
+  /// of its slips had been sent to the printer by then.
+  Future<({String? problem, int pages})> _waitForJob(
+    String spoolName,
+    String docName,
+  ) async {
+    if (!WindowsPrintQueue.supported) return (problem: null, pages: 0);
     final DateTime deadline = DateTime.now().add(_jobTimeout);
+    int pages = 0;
     while (true) {
       final SpoolSnapshot? snap = WindowsPrintQueue.read(spoolName);
       // Cannot read the queue (renamed printer?) — fall back to fire-and-go.
-      if (snap == null) return null;
+      if (snap == null) return (problem: null, pages: pages);
       final SpoolJob? job = snap.jobs
           .where((SpoolJob j) => j.document == docName)
           .firstOrNull;
-      if (job == null || job.isFinished) return null;
-      if (job.hasError) return WindowsPrintQueue.describeJobStatus(job.status);
+      if (job == null || job.isFinished) return (problem: null, pages: pages);
+      pages = math.max(pages, job.pagesPrinted);
+      if (job.hasError) {
+        return (
+          problem: WindowsPrintQueue.describeJobStatus(job.status),
+          pages: pages,
+        );
+      }
       final String? printerProblem = snap.printerProblem;
-      if (printerProblem != null) return printerProblem;
+      if (printerProblem != null) return (problem: printerProblem, pages: pages);
       if (DateTime.now().isAfter(deadline)) {
-        return 'Printer not responding';
+        return (problem: 'Printer not responding', pages: pages);
       }
       await Future<void>.delayed(_pollEvery);
     }

@@ -193,6 +193,30 @@ class PrinterConfig {
 }
 
 /// One thermal slip ready to print (matches on-screen CompactPosReceipt).
+/// A print batch that did not finish (printer error, app closed, power cut).
+class PendingPrintBatch {
+  const PendingPrintBatch({
+    required this.label,
+    required this.slips,
+    required this.printed,
+    required this.startedAt,
+    this.reason,
+  });
+
+  /// e.g. order id, shown in the recovery popup.
+  final String label;
+  final List<ThermalSlip> slips;
+
+  /// Best estimate of slips already on paper (operator confirms).
+  final int printed;
+  final DateTime startedAt;
+
+  /// Last printer error, or null when the app itself was closed.
+  final String? reason;
+
+  int get total => slips.length;
+}
+
 class ThermalSlip {
   const ThermalSlip({
     required this.storeName,
@@ -209,6 +233,32 @@ class ThermalSlip {
   final int? tokenNo;
   final List<ThermalSlipLine> lines;
   final double total;
+
+  /// Persisted with an unfinished print batch (resume after power cut).
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'storeName': storeName,
+        'address': address,
+        if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
+        if (tokenNo != null) 'tokenNo': tokenNo,
+        'total': total,
+        'lines': lines.map((ThermalSlipLine l) => l.toJson()).toList(),
+      };
+
+  factory ThermalSlip.fromJson(Map<String, dynamic> json) {
+    return ThermalSlip(
+      storeName: (json['storeName'] ?? '').toString(),
+      address: (json['address'] ?? '').toString(),
+      createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()),
+      tokenNo: (json['tokenNo'] as num?)?.toInt(),
+      total: (json['total'] as num?)?.toDouble() ?? 0,
+      lines: ((json['lines'] as List<dynamic>?) ?? const <dynamic>[])
+          .whereType<Map>()
+          .map(
+            (Map l) => ThermalSlipLine.fromJson(Map<String, dynamic>.from(l)),
+          )
+          .toList(),
+    );
+  }
 }
 
 class ThermalSlipLine {
@@ -221,6 +271,20 @@ class ThermalSlipLine {
   final String title;
   final double unitPrice;
   final int quantity;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'title': title,
+        'unitPrice': unitPrice,
+        'quantity': quantity,
+      };
+
+  factory ThermalSlipLine.fromJson(Map<String, dynamic> json) {
+    return ThermalSlipLine(
+      title: (json['title'] ?? '').toString(),
+      unitPrice: (json['unitPrice'] as num?)?.toDouble() ?? 0,
+      quantity: (json['quantity'] as num?)?.toInt() ?? 0,
+    );
+  }
 
   double get lineTotal => unitPrice * quantity;
 

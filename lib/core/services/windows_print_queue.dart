@@ -10,11 +10,15 @@ class SpoolJob {
     required this.id,
     required this.document,
     required this.status,
+    this.pagesPrinted = 0,
   });
 
   final int id;
   final String document;
   final int status;
+
+  /// Pages (slips) the spooler has sent to the printer so far.
+  final int pagesPrinted;
 
   bool get hasError => status & WindowsPrintQueue.jobErrorMask != 0;
 
@@ -173,6 +177,7 @@ abstract final class WindowsPrintQueue {
                   ? ''
                   : infos[i].pDocument.toDartString(),
               status: infos[i].Status,
+              pagesPrinted: infos[i].PagesPrinted,
             ),
         ];
       } finally {

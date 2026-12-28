@@ -12,6 +12,7 @@ import '../features/closing/closing_dialog.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/order/order_screen.dart';
 import '../features/order/recent_orders_screen.dart';
+import '../features/printer/print_recovery_dialog.dart';
 import '../features/reports/closing_report_screen.dart';
 import '../features/reports/order_report_screen.dart';
 import '../features/reports/profit_loss_report_screen.dart';
@@ -29,6 +30,7 @@ import '../features/tickets/verify_screen.dart';
 import '../features/users/users_screen.dart';
 import '../models/app_enums.dart';
 import '../providers/app_controller.dart';
+import '../providers/printer_provider.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -52,6 +54,17 @@ class _AppShellState extends State<AppShell> {
   bool _itemsShowFilters = false;
 
   AppController get controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    // Power cut / app closed mid-batch: offer to resume right after login.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (context.read<PrinterProvider>().pendingBatch == null) return;
+      offerPendingPrintRecovery(context);
+    });
+  }
 
   Future<void> _handleLogout(BuildContext context) async {
     final bool? outcome = await showLogoutFlow(context, controller);
